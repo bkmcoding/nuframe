@@ -21,11 +21,18 @@ export default defineConfig({
       fileName: () => 'client.js',
     },
     rollupOptions: {
-      external: ['react', 'react-dom', 'react/jsx-runtime', '@pterodactyl/sdk'],
+      external: [
+        'react',
+        'react-dom',
+        'react/jsx-runtime',
+        '@pterodactyl/sdk',
+        '@tanstack/react-query',
+      ],
       output: {
         globals: {
           react: 'React',
           'react-dom': 'ReactDOM',
+          '@pterodactyl/sdk': 'PterodactylSdk',
         },
       },
     },
