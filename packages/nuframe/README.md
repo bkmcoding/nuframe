@@ -1,4 +1,4 @@
-# NuFrame (@nupanel/nuframe)
+# @nupanel/nuframe
 
 > Base UI framing, design tokens, and glassmorphism styling for **Pterodactyl 2.0**.
 
@@ -9,20 +9,54 @@ NuFrame is the foundational design token and framing extension for the NuPanel m
 ## Features
 
 - **Root Design Tokens**: Global custom properties for glass backgrounds, blurs, borders, radiuses, and accents.
-- **Custom Scrollbar**: Subtle 6px custom scrollbars for terminals, tables, and long lists under `.nf-scrollbar`.
-- **Zero Core Changes**: Uses 100% `@pterodactyl/sdk` client-side extension mechanics.
-- **Scoped Prefix**: Scoped styling using `nf-` prefix to eliminate CSS collisions.
+- **Custom Scrollbars**: Subtle 6px custom scrollbars for terminals, tables, and long lists under `.nf-scrollbar`.
+- **Zero Core Changes**: Uses 100% `@pterodactyl/sdk` client-side extension mechanics with zero backend patches or core file mutations.
+- **Scoped Prefix**: Scoped styling using `nf-` prefix to eliminate CSS collisions with native panel components.
+- **Suite Foundation**: Powers unified styling across companion extensions (`NuCards`, `NuConsole`, `NuNav`) while allowing each to remain fully functional standalone.
 
 ---
 
-## Installation
+## Extension Manifest
 
-1. Package the extension:
-   ```bash
-   npm run package
-   ```
-2. Upload `nuframe.pteroext` to **Admin → Extensions** in your Pterodactyl 2.0 Panel.
-3. Enable the extension via web interface or Artisan:
-   ```bash
-   php artisan p:extension:enable nuframe
-   ```
+- **ID**: `nuframe`
+- **Type**: Base Theme / UI Framing
+- **Scoped Prefix**: `nf`
+- **Entry**: `dist/client.js`
+
+---
+
+## Building & Packaging
+
+```bash
+# Build client bundle
+npm run build
+
+# Typecheck TypeScript
+npm run typecheck
+
+# Package into .pteroext distribution archive
+npm run package
+```
+
+---
+
+## Installation on Pterodactyl 2.0
+
+### Web Admin
+1. In Panel Admin → **Extensions** → **Install**, upload `nuframe.pteroext` from the `release/` directory.
+2. Toggle **Enable**.
+
+### Artisan CLI
+```bash
+php artisan p:extension:install /path/to/release/nuframe.pteroext --enable
+
+# Enable or disable anytime
+php artisan p:extension:enable nuframe
+php artisan p:extension:disable nuframe
+```
+
+---
+
+## License
+
+MIT © Michael Hannan
