@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <defs>
+    <linearGradient id="nc-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1e1b4b"/>
+      <stop offset="100%" stop-color="#0f172a"/>
+    </linearGradient>
+    <linearGradient id="nc-accent" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <filter id="nc-glow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="5" result="blur"/>
+      <feComposite in="SourceGraphic" in2="blur" operator="over"/>
+    </filter>
+  </defs>
+  <!-- Card Base -->
+  <rect width="128" height="128" rx="28" fill="url(#nc-bg)"/>
+  <rect width="126" height="126" x="1" y="1" rx="27" fill="none" stroke="rgba(129, 140, 248, 0.25)" stroke-width="2"/>
+  <!-- Terminal Window Frame -->
+  <rect x="20" y="24" width="88" height="80" rx="14" fill="rgba(15, 23, 42, 0.95)" stroke="rgba(255, 255, 255, 0.1)" stroke-width="1.5" filter="url(#nc-glow)"/>
+  <!-- Window Header with Filter Pills -->
+  <rect x="20" y="24" width="88" height="22" rx="14" fill="rgba(30, 41, 59, 0.7)"/>
+  <circle cx="32" cy="35" r="3" fill="#ef4444"/>
+  <circle cx="42" cy="35" r="3" fill="#f59e0b"/>
+  <circle cx="52" cy="35" r="3" fill="#10b981"/>
+  <!-- Quick Command Pills -->
+  <rect x="68" y="30" width="16" height="10" rx="4" fill="rgba(99, 102, 241, 0.4)"/>
+  <rect x="88" y="30" width="14" height="10" rx="4" fill="rgba(16, 185, 129, 0.4)"/>
+  <!-- Terminal Prompt & Lines -->
+  <path d="M32 58 L42 66 L32 74" fill="none" stroke="url(#nc-accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <line x1="48" y1="74" x2="64" y2="74" stroke="#818cf8" stroke-width="3" stroke-linecap="round"/>
+  <!-- Filtered Log Output Lines -->
+  <rect x="32" y="84" width="52" height="4" rx="2" fill="#38bdf8" opacity="0.7"/>
+  <rect x="32" y="92" width="64" height="4" rx="2" fill="#f59e0b" opacity="0.7"/>
+</svg>

@@ -1,17 +1,19 @@
 {
-  "$schema": "./node_modules/@pterodactyl/sdk/manifest.schema.json",
+  "$schema": "https://pterodactyl.io/schema/extension.json",
   "id": "nuconsole",
   "name": "NuConsole",
   "version": "1.0.0",
   "description": "Terminal ergonomics, category filtering, quick commands, and search overlay for Pterodactyl 2.0",
   "author": "Michael Hannan",
   "license": "MIT",
+  "icon": "icon.svg",
   "requires": {
-    "panel": ">=2.0.0",
+    "panel": ">=2.0.0-dev",
     "sdk": ">=1.0.0"
   },
   "ui": {
     "entry": "dist/client.js",
+    "css": "dist/client.css",
     "mode": "native",
     "prefix": "nc",
     "slots": {

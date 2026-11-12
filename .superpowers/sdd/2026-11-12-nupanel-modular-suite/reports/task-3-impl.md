@@ -42,3 +42,77 @@
 - Verified commit author: `Michael Hannan <116211644+bkmcoding@users.noreply.github.com>`.
 - Scoped Tailwind `ncd-` prefix ensures complete style isolation without CSS clashes.
 - Full support for both NuFrame integration and standalone execution via isolated fallback tokens.
+
+## Fix Round 1
+
+### Changes Made
+1. **Typecheck & Vitest Types Resolution (`packages/nucards/package.json`)**:
+   - Added `"vitest": "^5.1.0"` to `devDependencies` in `packages/nucards/package.json` to ensure clean TypeScript type declaration lookup during `tsc --noEmit`.
+2. **React Query Externalization (`packages/nucards/vite.config.ts`)**:
+   - Added `'@tanstack/react-query'` to `build.rollupOptions.external` alongside `@pterodactyl/sdk`, `react`, `react-dom`, and `react/jsx-runtime` to prevent bundling duplicate TanStack Query runtime singletons.
+   - Configured global output mapping `'@pterodactyl/sdk': 'PterodactylSdk'`.
+3. **Manifest Schema Alignment (`packages/nucards/extension.json`)**:
+   - Aligned manifest structure with canonical Pterodactyl 2.0 schema (matching `packages/nuframe/extension.json`).
+   - Replaced legacy top-level `dependencies` with `requires` (`panel: "^2.0.0-dev"`, `sdk: ">=2.0.0-beta.3 <3.0"`).
+   - Moved component replacement mapping under `ui`:
+     ```json
+     "ui": {
+       "entry": "dist/client.js",
+       "mode": "native",
+       "prefix": "ncd",
+       "components": {
+         "replace": {
+           "dashboard.serverCard": "src/client/ServerCard.tsx"
+         }
+       }
+     }
+     ```
+
+### Verification & Test Outputs
+- **Unit Tests (`cd packages/nucards && npx vitest run`)**:
+  ```
+  RUN  v5.1.0 /Users/bkmac/Documents/GitHub/nuframe/packages/nucards
+
+   Test Files  1 passed (1)
+        Tests  14 passed (14)
+     Duration  181ms
+  ```
+- **Typecheck (`cd packages/nucards && npm run typecheck`)**:
+  ```
+  > @nupanel/nucards@1.0.0 typecheck
+  > tsc --noEmit
+  ```
+  Result: PASSED (0 errors).
+- **Build & Package (`cd packages/nucards && npm run build && npm run package`)**:
+  ```
+  > @nupanel/nucards@1.0.0 build
+  > vite build
+  dist/nucards.css  11.44 kB │ gzip: 3.14 kB
+  dist/client.js    16.04 kB │ gzip: 4.01 kB
+  ✓ built in 268ms
+
+  updating: extension.json (deflated 43%)
+  updating: dist/ (stored 0%)
+  updating: dist/client.js (deflated 75%)
+  updating: dist/nucards.css (deflated 73%)
+  updating: README.md (deflated 38%)
+  updating: package.json (deflated 48%)
+  ```
+  Result: PASSED (`nucards.pteroext` successfully built and packaged).
+- **Workspace Verification (`node scripts/verify-workspaces.js`)**:
+  ```
+  Verifying workspace configuration...
+  Workspace verification passed! (2 package(s) inspected, workspaces configured properly)
+  ```
+- **Monorepo Package (`npm run package:all`)**:
+  ```
+  Packaging all workspace extensions into release/...
+  Building and packaging @nupanel/nucards...
+  Copied nucards.pteroext -> release/nucards.pteroext
+  Building and packaging @nupanel/nuframe...
+  Copied nuframe.pteroext -> release/nuframe.pteroext
+  Packaged 2 extension archive(s) into release/
+  ```
+
+### Git Commit
+- Commit: `beeeba3` (`fix(nucards): resolve typecheck, externalize react-query, and align manifest schema`).

@@ -1,41 +1,43 @@
-/* NuFrame Base Framing Tokens & Styles for Pterodactyl 2.0 */
-
+/* NuFrame Base Framing, Design Tokens & Glassmorphic Theme */
 :root {
-  /* NuPanel Core Glassmorphism & Elevation Tokens */
   --nf-bg-glass: rgba(18, 24, 38, 0.75);
   --nf-glass-blur: 16px;
-  --nf-radius-sm: 4px;
-  --nf-radius-md: 8px;
-  --nf-radius-lg: 12px;
-  --nf-radius-xl: 16px;
+  --nf-radius-sm: 6px;
+  --nf-radius-md: 10px;
+  --nf-radius-lg: 14px;
   --nf-border-subtle: rgba(255, 255, 255, 0.08);
-  --nf-border-subtle-hover: rgba(59, 130, 246, 0.3);
+  --nf-border-glow: rgba(59, 130, 246, 0.4);
   --nf-accent: #3b82f6;
   --nf-accent-hover: #2563eb;
-  --nf-accent-glow: rgba(59, 130, 246, 0.35);
-
-  /* Legacy & Helper Compatibility Variables */
-  --nf-card-border: var(--nf-border-subtle);
-  --nf-card-border-hover: var(--nf-border-subtle-hover);
-  --nf-glass-bg: var(--nf-bg-glass);
-  --nf-transition-smooth: 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  --nf-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
 }
 
-/* Base Framing Glass Container */
-.nf-glass-panel {
-  background: var(--nf-bg-glass);
-  backdrop-filter: blur(var(--nf-glass-blur));
-  -webkit-backdrop-filter: blur(var(--nf-glass-blur));
-  border: 1px solid var(--nf-border-subtle);
-  border-radius: var(--nf-radius-lg);
+/* Global Typography & Smoothing */
+body {
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  letter-spacing: -0.01em;
 }
 
-/* Subtle Custom 6px Scrollbar for Terminals, Tables & Lists */
-.nf-scrollbar {
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+/* Sleek Global Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
 }
 
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.25);
+}
+
+/* Scoped Custom Scrollbars Utility */
 .nf-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -48,25 +50,51 @@
 .nf-scrollbar::-webkit-scrollbar-thumb {
   background: rgba(255, 255, 255, 0.15);
   border-radius: 9999px;
-  transition: background-color var(--nf-transition-smooth);
 }
 
 .nf-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.25);
 }
 
-/* Status Indicators */
-.nf-status-dot {
-  width: 0.5rem;
-  height: 0.5rem;
-  border-radius: 9999px;
+/* Glassmorphic Panel Surfaces */
+.nf-glass-panel {
+  background: var(--nf-bg-glass);
+  backdrop-filter: blur(var(--nf-glass-blur));
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur));
+  border: 1px solid var(--nf-border-subtle);
+  border-radius: var(--nf-radius-lg);
+  transition: var(--nf-transition);
 }
 
-.nf-status-dot.running {
-  background-color: #10b981;
-  box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+/* Global Visual Enhancements for Pterodactyl Panels */
+/* Glassmorphic surface overrides for dark theme cards and containers */
+div[class*="bg-neutral-800"],
+div[class*="bg-gray-800"],
+.bg-card {
+  background: var(--nf-bg-glass) !important;
+  backdrop-filter: blur(var(--nf-glass-blur));
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur));
+  border: 1px solid var(--nf-border-subtle) !important;
+  border-radius: var(--nf-radius-lg) !important;
+  transition: var(--nf-transition);
 }
 
-.nf-status-dot.offline {
-  background-color: #ef4444;
+/* Subtle hover lift and glow for interactive panel cards */
+div[class*="bg-neutral-800"]:hover,
+div[class*="bg-gray-800"]:hover,
+.bg-card:hover {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+}
+
+/* Deep background depth enhancement */
+div[class*="bg-neutral-900"],
+div[class*="bg-gray-900"] {
+  background: rgba(11, 15, 25, 0.92) !important;
+}
+
+/* Navigation bar frosted glass treatment */
+nav, header[class*="bg-"] {
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--nf-border-subtle) !important;
 }

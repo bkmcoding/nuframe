@@ -1,22 +1,24 @@
 {
-  "$schema": "./node_modules/@pterodactyl/sdk/manifest.schema.json",
+  "$schema": "https://pterodactyl.io/schema/extension.json",
   "id": "nucards",
   "name": "NuCards",
   "version": "1.0.0",
   "description": "Server card replacements with custom egg banners and glowing telemetry indicators for Pterodactyl 2.0",
   "author": "Michael Hannan",
-  "icon": "server",
+  "license": "MIT",
+  "icon": "icon.svg",
   "requires": {
-    "panel": "^2.0.0-dev",
-    "sdk": ">=2.0.0-beta.3 <3.0"
+    "panel": ">=2.0.0-dev",
+    "sdk": ">=1.0.0"
   },
   "ui": {
     "entry": "dist/client.js",
+    "css": "dist/client.css",
     "mode": "native",
     "prefix": "ncd",
     "components": {
       "replace": {
-        "dashboard.serverCard": "src/client/ServerCard.tsx"
+        "dashboard.serverCard": "ServerCard"
       }
     }
   }
