@@ -9,7 +9,7 @@ const packagesDir = path.join(rootDir, 'packages');
 const releaseDir = path.join(rootDir, 'release');
 
 const REQUIRED_PACKAGES = ['nuframe', 'nucards', 'nuconsole', 'nunav'];
-const EXPECTED_AUTHOR = 'Michael Hannan';
+const EXPECTED_AUTHOR = 'bkmcoding';
 
 function verifyAllPackages() {
   console.log('Verifying all NuPanel suite packages...');

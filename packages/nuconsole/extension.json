@@ -4,7 +4,7 @@
   "name": "NuConsole",
   "version": "1.0.0",
   "description": "Terminal ergonomics, category filtering, quick commands, and search overlay for Pterodactyl 2.0",
-  "author": "Michael Hannan",
+  "author": "bkmcoding",
   "license": "MIT",
   "icon": "terminal",
   "requires": {

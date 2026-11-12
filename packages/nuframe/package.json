@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Base UI framing, design tokens, and glassmorphism styling for Pterodactyl 2.0",
   "type": "module",
-  "author": "Michael Hannan",
+  "author": "bkmcoding",
   "license": "MIT",
   "scripts": {
     "dev": "vite",

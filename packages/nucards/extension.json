@@ -4,12 +4,12 @@
   "name": "NuCards",
   "version": "1.0.0",
   "description": "Server card replacements with custom egg banners and glowing telemetry indicators for Pterodactyl 2.0",
-  "author": "Michael Hannan",
+  "author": "bkmcoding",
   "license": "MIT",
   "icon": "layout-grid",
   "requires": {
     "panel": ">=2.0.0-dev",
-    "sdk": ">=1.0.0"
+    "sdk": ">=2.0.0-beta.3 <3.0"
   },
   "ui": {
     "entry": "dist/client.js",

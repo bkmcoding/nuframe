@@ -4,7 +4,7 @@ import { parseServerBanner } from './bannerParser';
 import { resolveEggPreset } from './eggPresets';
 
 function cleanDescription(description?: string): string {
-  if (!description) return '';
+  if (!description || typeof description !== 'string') return '';
   return description.replace(/\[banner:\s*[^\]]+\s*\]/gi, '').trim();
 }
 

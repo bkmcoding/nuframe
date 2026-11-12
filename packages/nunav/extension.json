@@ -4,7 +4,7 @@
   "name": "NuNav",
   "version": "1.0.0",
   "description": "Fast server switcher palette and cross-server hierarchy navigation for Pterodactyl 2.0",
-  "author": "Michael Hannan",
+  "author": "bkmcoding",
   "license": "MIT",
   "icon": "compass",
   "requires": {

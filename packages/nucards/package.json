@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Server card replacements with custom egg banners and glowing telemetry indicators for Pterodactyl 2.0",
   "type": "module",
-  "author": "Michael Hannan",
+  "author": "bkmcoding",
   "license": "MIT",
   "scripts": {
     "dev": "vite",
