@@ -1,0 +1,48 @@
+/* NuCards Standalone Fallbacks and Scoped Tokens */
+:root {
+  --ncd-bg-card: var(--nf-bg-glass, rgba(18, 24, 38, 0.85));
+  --ncd-bg-card-hover: var(--nf-bg-elevated, rgba(30, 41, 59, 0.95));
+  --ncd-border-card: var(--nf-border-glass, rgba(255, 255, 255, 0.08));
+  --ncd-border-card-hover: var(--nf-border-accent, rgba(56, 189, 248, 0.4));
+  --ncd-glass-blur: var(--nf-glass-blur, 16px);
+  --ncd-radius: var(--nf-radius-card, 12px);
+  --ncd-glow-success: var(--nf-glow-success, 0 0 15px rgba(34, 197, 94, 0.35));
+  --ncd-glow-warning: var(--nf-glow-warning, 0 0 15px rgba(234, 179, 8, 0.35));
+  --ncd-glow-danger: var(--nf-glow-danger, 0 0 15px rgba(239, 68, 68, 0.35));
+}
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+.ncd-server-card {
+  background: var(--ncd-bg-card);
+  backdrop-filter: blur(var(--ncd-glass-blur));
+  -webkit-backdrop-filter: blur(var(--ncd-glass-blur));
+  border: 1px solid var(--ncd-border-card);
+  border-radius: var(--ncd-radius);
+  transition: all 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ncd-server-card:hover {
+  background: var(--ncd-bg-card-hover);
+  border-color: var(--ncd-border-card-hover);
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px -10px rgba(0, 0, 0, 0.6);
+}
+
+.ncd-glow-running {
+  box-shadow: var(--ncd-glow-success);
+}
+
+.ncd-glow-starting {
+  box-shadow: var(--ncd-glow-warning);
+}
+
+.ncd-glow-stopping {
+  box-shadow: var(--ncd-glow-danger);
+}
+
+.ncd-glow-offline {
+  box-shadow: none;
+}
