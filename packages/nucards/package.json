@@ -9,7 +9,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && zip -r nucards.pteroext extension.json dist README.md package.json -x \"*.DS_Store*\""
+    "package": "npm run build && cp dist/client.css dist/nucards.css && zip -r nucards.pteroext extension.json dist README.md package.json -x \"*.DS_Store*\""
   },
   "peerDependencies": {
     "react": "^19.0.0",

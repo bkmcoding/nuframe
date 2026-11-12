@@ -5,7 +5,7 @@ import './styles.css';
 
 export default definePterodactylExtension({
   setup: (context) => {
-    context.slots.register('server.console.toolbar', ConsoleToolbar);
+    context.slots.register('server.console.before', ConsoleToolbar);
   },
 });
 

@@ -26,6 +26,12 @@ export default defineConfig({
         '@tanstack/react-query',
       ],
       output: {
+        assetFileNames: (assetInfo) => {
+          if (assetInfo.name && assetInfo.name.endsWith('.css')) {
+            return 'client.css';
+          }
+          return '[name].[ext]';
+        },
         globals: {
           react: 'React',
           'react-dom': 'ReactDOM',
