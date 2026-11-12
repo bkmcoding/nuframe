@@ -1,0 +1,72 @@
+/* NuFrame Base Framing Tokens & Styles for Pterodactyl 2.0 */
+
+:root {
+  /* NuPanel Core Glassmorphism & Elevation Tokens */
+  --nf-bg-glass: rgba(18, 24, 38, 0.75);
+  --nf-glass-blur: 16px;
+  --nf-radius-sm: 4px;
+  --nf-radius-md: 8px;
+  --nf-radius-lg: 12px;
+  --nf-radius-xl: 16px;
+  --nf-border-subtle: rgba(255, 255, 255, 0.08);
+  --nf-border-subtle-hover: rgba(59, 130, 246, 0.3);
+  --nf-accent: #3b82f6;
+  --nf-accent-hover: #2563eb;
+  --nf-accent-glow: rgba(59, 130, 246, 0.35);
+
+  /* Legacy & Helper Compatibility Variables */
+  --nf-card-border: var(--nf-border-subtle);
+  --nf-card-border-hover: var(--nf-border-subtle-hover);
+  --nf-glass-bg: var(--nf-bg-glass);
+  --nf-transition-smooth: 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Base Framing Glass Container */
+.nf-glass-panel {
+  background: var(--nf-bg-glass);
+  backdrop-filter: blur(var(--nf-glass-blur));
+  -webkit-backdrop-filter: blur(var(--nf-glass-blur));
+  border: 1px solid var(--nf-border-subtle);
+  border-radius: var(--nf-radius-lg);
+}
+
+/* Subtle Custom 6px Scrollbar for Terminals, Tables & Lists */
+.nf-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.15) transparent;
+}
+
+.nf-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.nf-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.nf-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.15);
+  border-radius: 9999px;
+  transition: background-color var(--nf-transition-smooth);
+}
+
+.nf-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Status Indicators */
+.nf-status-dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 9999px;
+}
+
+.nf-status-dot.running {
+  background-color: #10b981;
+  box-shadow: 0 0 8px rgba(16, 185, 129, 0.6);
+}
+
+.nf-status-dot.offline {
+  background-color: #ef4444;
+}
