@@ -4,3 +4,4 @@ release/
 *.pteroext
 *.zip
 .DS_Store
+.superpowers/
