@@ -47,7 +47,7 @@ Both writes go through `/api/admin/extensions/nucards` and land in the extension
 
 Only root administrators can open admin screens, so the page is safe to leave enabled on a shared panel.
 
-Both maps remain ordinary frontend settings, so the Panel's own **Admin → Extensions** form still shows them as JSON textareas for bulk edits. The NuCards page is the normal way to change one server; the textarea is for pasting a whole map at once.
+Both maps are ordinary frontend settings stored as JSON text, so the Panel's own **Admin → Extensions** form shows them as textareas for bulk edits. The NuCards page is the normal way to change one server; the textarea is for pasting a whole map at once.
 
 Artwork is resolved in this order, stopping at the first usable hit:
 

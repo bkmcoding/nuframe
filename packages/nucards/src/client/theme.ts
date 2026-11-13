@@ -202,8 +202,20 @@ function asHttpsUrl(value: unknown): string | null {
 }
 
 function readMap(value: unknown): Record<string, unknown> {
-  return value && typeof value === 'object' && !Array.isArray(value)
-    ? (value as Record<string, unknown>)
+  let parsed = value;
+
+  // Map settings are stored as JSON text so the Panel's textarea form can edit
+  // them; the panel hands the value over as that same string.
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
     : {};
 }
 

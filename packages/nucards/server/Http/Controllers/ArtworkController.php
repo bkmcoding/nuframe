@@ -99,6 +99,9 @@ class ArtworkController extends Controller
     /** @return array<string, mixed> */
     private function map(mixed $value): array
     {
+        if (is_string($value)) {
+            $value = json_decode($value, true);
+        }
         if ($value instanceof \stdClass) {
             $value = (array) $value;
         }
@@ -108,7 +111,7 @@ class ArtworkController extends Controller
 
     private function writeEntry(ExtensionSettings $settings, string $key, string $uuid, ?string $value): void
     {
-        $map = $this->map($settings->get($key, []));
+        $map = $this->map($settings->get($key, '{}'));
 
         if ($value === null) {
             unset($map[$uuid]);
@@ -116,9 +119,9 @@ class ArtworkController extends Controller
             $map[$uuid] = $value;
         }
 
-        // The setting is one JSON object, so the whole map is rewritten.
-        // An empty map is stored as an empty object rather than dropped, so
-        // clearing the last entry still reaches the frontend as {}.
-        $settings->set($key, (object) $map);
+        // The setting is one JSON text value, so the whole map is rewritten.
+        // An empty map stays {} rather than being dropped, so clearing the
+        // last entry still reaches the frontend.
+        $settings->set($key, json_encode((object) $map, JSON_THROW_ON_ERROR));
     }
 }

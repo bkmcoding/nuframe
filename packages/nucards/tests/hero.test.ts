@@ -241,6 +241,11 @@ describe('resolveModpackTarget', () => {
     });
   });
 
+  it('reads the JSON text the settings form stores', () => {
+    setNuCardsConfig({ modpack: JSON.stringify({ 'uuid-1': 'cobbleverse' }) });
+    expect(resolveModpackTarget('uuid-1')).toEqual({ id: null, slug: 'cobbleverse' });
+  });
+
   it('returns null when nothing matches', () => {
     expect(resolveModpackTarget('uuid-1', 'Paper')).toBeNull();
   });
@@ -274,6 +279,11 @@ describe('resolvePlayerHost', () => {
 
   it('auto-derives from a public allocation', () => {
     expect(resolvePlayerHost('uuid-1', { ip: '203.0.113.10', port: 25565 })).toBe('203.0.113.10:25565');
+  });
+
+  it('reads player hosts stored as JSON text', () => {
+    setNuCardsConfig({ playersHosts: JSON.stringify({ 'uuid-1': 'play.example.com:25565' }) });
+    expect(resolvePlayerHost('uuid-1', {})).toBe('play.example.com:25565');
   });
 
   it('honours an explicit configured host, even a private one', () => {

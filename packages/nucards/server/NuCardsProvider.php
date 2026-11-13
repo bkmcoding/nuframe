@@ -104,23 +104,33 @@ class NuCardsProvider extends ExtensionProvider
         ];
     }
 
-    /** A JSON-object setting edited as raw text by the Panel's settings form. */
+        /**
+     * A map stored as JSON text, which is exactly what a textarea edits.
+     *
+     * Storing an array and declaring frontendType('object') looks natural but
+     * fails on a real panel: ExtensionSettingValueGuard::assertFrontendType()
+     * only accepts a non-empty PHP array for "object", so an empty map throws
+     * during config assembly. JSON text is also the form control's value type.
+     */
     private function jsonMap(string $key, string $label, string $help): ExtensionSettingDefinition
     {
-        return ExtensionSettingDefinition::make($key, $key, [], ['nullable'])
+        return ExtensionSettingDefinition::make($key, $key, '{}', ['nullable', 'string'])
             ->label($label)
             ->help($help)
             ->field('textarea')
-                        // Always an object: an empty PHP array would encode as [], which
-            // fails the declared frontend type "object" and drops the setting.
-            ->normalizeUsing(static function (mixed $value): object {
+            ->normalizeUsing(static function (mixed $value): string {
                 if (is_string($value)) {
                     $value = json_decode($value, true);
                 }
+                if ($value instanceof \stdClass) {
+                    $value = (array) $value;
+                }
 
-                return is_array($value) && ! array_is_list($value) ? (object) $value : new \stdClass();
+                return is_array($value) && ! array_is_list($value)
+                    ? json_encode($value, JSON_THROW_ON_ERROR)
+                    : '{}';
             })
             ->frontend()
-            ->frontendType('object');
+            ->frontendType('string');
     }
 }
