@@ -92,7 +92,7 @@ packages/<pkg>/
 ├── extension.json        # ui.entry dist/client.js, ui.prefix
 ├── package.json
 ├── vite.config.ts        # library build, shared externals
-├── tailwind.config.ts
+├── tailwind.config.ts     # only when the package emits Tailwind utilities
 ├── src/client/
 │   ├── index.tsx         # SDK registration entry
 │   ├── styles.css        # scoped tokens/classes
@@ -104,6 +104,10 @@ Keep logic out of components. Parsing, filtering and routing live in pure module
 (`bannerParser.ts`, `filterEngine.ts`, `routeUtils.ts`, `eggPresets.ts`) with
 Vitest coverage. `nucards`, `nuconsole` and `nunav` carry `vitest`; extend those
 tests when changing their logic.
+
+The root `postcss.config.js` is the only PostCSS configuration. Vite resolves it
+upward for every package build; do not add package-local copies. NuCards is plain
+CSS and has no Tailwind config or Tailwind dependency.
 
 Ambient SDK types live in one place: `packages/shared/pterodactyl-sdk.d.ts`. Add
 missing SDK surface there, not by casting in component code.
@@ -127,15 +131,13 @@ Treat a change to any of these as requiring a test or an explicit verifier:
 - **Branch + commit style.** Feature branches like `feat/nupanel-modular-suite`; conventional commit prefixes (`feat:`, `fix:`, `chore:`, `docs:`); small commits per task.
 - **Execution scaffolding stays out of git.** `.superpowers/` and `.freebuff/` are local scratch and are ignored; never commit them or treat their contents as authority over the spec.
 
-## Known inconsistency
+## Workspace shell
 
-Root `package.json` is the private `@bkmcoding/nuframe` workspace shell, while
-every shippable workspace package is `@nupanel/*` and
-`scripts/verify-workspaces.js` enforces that prefix. The root shell is not the
-NuFrame theme package and is not packaged by `npm run package:all`; use
-`packages/nuframe` as the authoritative NuFrame 2.0 package. Don't rename the
-root casually; if you change it, update the verify script, README and packaging
-in the same commit.
+Root `package.json` is the private `@nupanel/workspace` shell. It owns the shared
+shared PostCSS setup, the release scripts and the three root dev dependencies; it is not packaged by `npm run package:all`. Use
+`packages/nuframe` as the authoritative NuFrame 2.0 package.
+`scripts/verify-workspaces.js` enforces the shell name, private flag, scripts and
+exact dependency set.
 
 ## Definition of done
 

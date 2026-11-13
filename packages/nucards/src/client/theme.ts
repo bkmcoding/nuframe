@@ -3,9 +3,9 @@
  *
  * Contract with the NuFrame theme (see
  * docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md): the panel writes
- * `data-nf-tone` / `data-nf-bg` from the theme's server-rendered settings; this
- * module reads those attributes and falls back to sane defaults when NuFrame is
- * not active.
+ * `data-nf-tone` from the theme's server-rendered settings; this module reads
+ * that attribute and falls back to its own tone when NuFrame is not active.
+ * NuFrame's card-backdrop and density settings are handled by its stylesheet.
  *
  * Artwork is resolved as an ordered chain so a blocked CSP, a dead URL or a
  * missing game id degrades one tier instead of producing an empty card.
@@ -31,8 +31,6 @@ export interface ArtCandidate {
 
 export interface NuCardsConfig {
   tone?: unknown;
-  background?: unknown;
-  density?: unknown;
   artSource?: unknown;
   art?: unknown;
   artByEgg?: unknown;
@@ -41,7 +39,6 @@ export interface NuCardsConfig {
   playersHosts?: unknown;
   playersMaxAge?: unknown;
   readPlayersTag?: unknown;
-  backgrounds?: unknown;
   showAddress?: unknown;
 }
 
@@ -66,13 +63,6 @@ export function resolveTone(): Tone {
   if (isOneOf(fromDom, TONES)) return fromDom;
   if (isOneOf(config.tone, TONES)) return config.tone;
   return 'rosy';
-}
-
-export function resolveDefaultBackground(): BackgroundPreset {
-  const fromDom = readAttr('data-nf-bg');
-  if (isOneOf(fromDom, BACKGROUND_PRESETS)) return fromDom;
-  if (isOneOf(config.background, BACKGROUND_PRESETS)) return config.background;
-  return 'wash';
 }
 
 /** `artSource` accepts one name or a list; unknown entries are dropped. */

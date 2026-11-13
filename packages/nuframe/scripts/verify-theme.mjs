@@ -526,15 +526,14 @@ for (const preset of expectedBackgrounds) {
 
 expect(backgroundImages.size === 4, 'wash, grid, weave and glow must be four distinct treatments');
 
-// NuCards is intentionally unchanged: its reader still consumes the same two
-// attributes, and its density tokens still read the same two NuFrame variables.
+// NuCards consumes the tone attribute and the density tokens. The card backdrop
+// is applied by the theme stylesheet's .ncd-card hook, not by NuCards JavaScript.
 const nucardsClient = path.resolve(root, '..', 'nucards', 'src', 'client');
 const nucardsThemePath = path.join(nucardsClient, 'theme.ts');
 const nucardsStylesPath = path.join(nucardsClient, 'styles.css');
 if (fs.existsSync(nucardsThemePath)) {
   const consumer = fs.readFileSync(nucardsThemePath, 'utf8');
   expect(consumer.includes("readAttr('data-nf-tone')"), 'NuCards must still read data-nf-tone');
-  expect(consumer.includes("readAttr('data-nf-bg')"), 'NuCards must still read data-nf-bg');
 }
 if (fs.existsSync(nucardsStylesPath)) {
   const consumer = fs.readFileSync(nucardsStylesPath, 'utf8');

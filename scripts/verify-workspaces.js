@@ -15,21 +15,36 @@ function verify() {
 
   const rootPkg = JSON.parse(fs.readFileSync(rootPkgPath, 'utf-8'));
 
-  // 1. Check workspaces configuration
+  // 1. Check the private workspace shell
+  if (rootPkg.name !== '@nupanel/workspace' || rootPkg.private !== true) {
+    throw new Error('Root package.json must be the private @nupanel/workspace shell');
+  }
+
+  for (const script of ['build:all', 'package:all', 'typecheck']) {
+    if (!rootPkg.scripts || !rootPkg.scripts[script]) {
+      throw new Error(`Root package.json missing "${script}" script`);
+    }
+  }
+
+  if (Object.keys(rootPkg.dependencies ?? {}).length > 0) {
+    throw new Error('Root package.json must not declare runtime dependencies');
+  }
+
+  const expectedDevDeps = ['autoprefixer', 'postcss', 'tailwindcss'];
+  const actualDevDeps = Object.keys(rootPkg.devDependencies ?? {}).sort();
+  if (actualDevDeps.join(',') !== expectedDevDeps.join(',')) {
+    throw new Error(
+      `Root devDependencies must be exactly ${expectedDevDeps.join(', ')}; found ${actualDevDeps.join(', ') || 'none'}`
+    );
+  }
+
+  // 2. Check workspaces configuration
   if (!rootPkg.workspaces || !Array.isArray(rootPkg.workspaces)) {
     throw new Error('Root package.json is missing "workspaces" array');
   }
 
   if (!rootPkg.workspaces.includes('packages/*')) {
     throw new Error('Root package.json workspaces must include "packages/*"');
-  }
-
-  // 2. Check root build:all and package:all scripts
-  if (!rootPkg.scripts || !rootPkg.scripts['build:all']) {
-    throw new Error('Root package.json missing "build:all" script');
-  }
-  if (!rootPkg.scripts || !rootPkg.scripts['package:all']) {
-    throw new Error('Root package.json missing "package:all" script');
   }
 
   // 3. Check packages directory exists

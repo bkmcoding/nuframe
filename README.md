@@ -12,6 +12,7 @@ The NuPanel suite is built on Pterodactyl 2.0's native extension and theme engin
 - **Zero Core Modifications**: No core file changes, vendor overrides or database migrations. Install, enable, disable or remove packages without touching the panel checkout.
 - **Decoupled Cherry-Pick Modularity**: Each package is a separate workspace and `.pteroext` archive. NuFrame can be activated as the panel theme; the companion extensions can be enabled independently.
 - **Design Token Hierarchy with Standalone Fallbacks**: NuFrame maps the panel's host tokens globally and exposes the `--nf-*` contract. NuCards, NuConsole and NuNav keep local fallbacks and work with the classic theme.
+- **Shared workspace tooling**: The private `@nupanel/workspace` root owns the shared PostCSS setup and release scripts. Package manifests keep only package-local build dependencies.
 - **Scoped CSS for Extensions**: Companion bundles use `ncd-`, `nc-` and `nn-` prefixes. NuFrame is the deliberate exception: a theme stylesheet overrides host design tokens under `.dark`, without `!important`, `@layer` or host component-class selectors.
 
 ---
@@ -43,10 +44,10 @@ defines the `--nf-*` tokens that NuCards consumes.
 ### 2. NuCards (`packages/nucards`)
 
 Server card replacements with game artwork, banner tags and telemetry. Reads
-NuFrame's `data-nf-tone` / `data-nf-bg` attributes and its `--nf-space-card`
-density token, with local fallbacks when the NuFrame theme is not active. While
-NuFrame is active, its card-backdrop setting overrides NuCards' per-egg
-`ncd-bg-*` backgrounds; with the classic theme, NuCards keeps them.
+NuFrame's `data-nf-tone` attribute and uses its `--nf-space-card` density token,
+with local fallbacks when the NuFrame theme is not active. NuFrame's
+`data-nf-bg` backdrop is applied by the theme stylesheet; with the classic
+theme, NuCards keeps its per-egg `ncd-bg-*` backgrounds.
 
 ### 3. NuConsole (`packages/nuconsole`)
 
@@ -161,8 +162,8 @@ The extension dev watcher does not run NuFrame's PostCSS build. Rerun
 ## Verification
 
 ```bash
-node scripts/verify-workspaces.js   # workspace and naming
-node scripts/verify-all-packages.js # manifests, builds and release archives
+node scripts/verify-workspaces.js   # workspace shell and naming
+node scripts/verify-all-packages.js # manifests, built output and release archives
 ```
 
 NuFrame's own verifier runs as part of `npm run package` and checks the manifest

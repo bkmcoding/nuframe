@@ -1,8 +1,12 @@
 {
-  "name": "@bkmcoding/nuframe",
+  "name": "@nupanel/workspace",
   "version": "0.1.0",
   "private": true,
   "description": "NuPanel workspace shell for the Pterodactyl 2.0 suite",
+  "engines": {
+    "node": ">=20",
+    "npm": ">=10"
+  },
   "type": "module",
   "workspaces": [
     "packages/*"
