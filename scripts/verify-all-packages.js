@@ -75,6 +75,20 @@ export function verifyPackageBackend(pkgName, pkgDir, extJson, bundlePath) {
       ? extJson.autoload
       : null;
   const hasProvider = typeof extJson.provider === 'string' && extJson.provider.length > 0;
+  const isTheme = extJson.type === 'theme';
+
+  if (isTheme) {
+    if (!extJson.theme || typeof extJson.theme !== 'object' || Array.isArray(extJson.theme)) {
+      throw new Error(`${pkgName}/extension.json declares type theme without a theme object`);
+    }
+    if (extJson.theme.stylesheet !== 'dist/theme.css') {
+      throw new Error(`${pkgName}/extension.json theme.stylesheet must be dist/theme.css`);
+    }
+    const stylesheetPath = path.join(pkgDir, 'dist', 'theme.css');
+    if (!fs.existsSync(stylesheetPath) || fs.statSync(stylesheetPath).size === 0) {
+      throw new Error(`dist/theme.css missing or empty in ${pkgName}`);
+    }
+  }
 
   if (extJson.provider !== undefined && !hasProvider) {
     throw new Error(`provider in ${pkgName}/extension.json must be a class name`);
@@ -199,8 +213,15 @@ export function verifyPackageBackend(pkgName, pkgDir, extJson, bundlePath) {
     throw new Error(`${pkgName}/dist/client.js does not load its extracted client.css`);
   }
 
-  if (phpFiles.size > 0) {
+  if (phpFiles.size > 0 || isTheme) {
     const entries = listZipEntries(bundlePath);
+    if (isTheme && !entries.has('dist/theme.css')) {
+      throw new Error(`${pkgName} archive is missing dist/theme.css`);
+    }
+    if (isTheme && entries.has('dist/client.js')) {
+      throw new Error(`${pkgName} archive contains a stale dist/client.js`);
+    }
+
     const missing = [...phpFiles]
       .map((file) => path.relative(pkgDir, file).split(path.sep).join('/'))
       .filter((relative) => !entries.has(relative));
@@ -212,7 +233,7 @@ export function verifyPackageBackend(pkgName, pkgDir, extJson, bundlePath) {
     }
   }
 
-  return { screens: screens.length, phpFiles: phpFiles.size };
+  return { screens: screens.length, phpFiles: phpFiles.size, theme: isTheme };
 }
 
 function verifyAllPackages() {
@@ -248,18 +269,21 @@ function verifyAllPackages() {
       throw new Error(`package.json in ${pkgName} missing name or version`);
     }
 
-    // 3. Check vite.config.ts
-    const viteConfigPath = path.join(pkgDir, 'vite.config.ts');
-    if (!fs.existsSync(viteConfigPath) || fs.statSync(viteConfigPath).size === 0) {
-      throw new Error(`vite.config.ts missing or empty in ${pkgName}`);
-    }
-
-    // 4. Check extension.json
+    // 3. Check extension.json
     const extJsonPath = path.join(pkgDir, 'extension.json');
     if (!fs.existsSync(extJsonPath)) {
       throw new Error(`extension.json missing in ${pkgName}`);
     }
     const extJson = readJson(extJsonPath, `extension.json in ${pkgName}`);
+    const isTheme = extJson.type === 'theme';
+
+    // JS extensions build through Vite; a CSS-only theme deliberately has no bundle.
+    if (!isTheme) {
+      const viteConfigPath = path.join(pkgDir, 'vite.config.ts');
+      if (!fs.existsSync(viteConfigPath) || fs.statSync(viteConfigPath).size === 0) {
+        throw new Error(`vite.config.ts missing or empty in ${pkgName}`);
+      }
+    }
 
     // Check author
     if (extJson.author !== EXPECTED_AUTHOR) {
@@ -277,10 +301,10 @@ function verifyAllPackages() {
     }
     seenIds.add(extJson.id);
 
-    // 5. Check dist/client.js
-    const clientJsPath = path.join(pkgDir, 'dist', 'client.js');
-    if (!fs.existsSync(clientJsPath) || fs.statSync(clientJsPath).size === 0) {
-      throw new Error(`dist/client.js missing or empty in ${pkgName}`);
+    // 5. Check the built frontend: theme.css for a theme, client.js otherwise.
+    const frontendPath = path.join(pkgDir, 'dist', isTheme ? 'theme.css' : 'client.js');
+    if (!fs.existsSync(frontendPath) || fs.statSync(frontendPath).size === 0) {
+      throw new Error(`dist/${isTheme ? 'theme.css' : 'client.js'} missing or empty in ${pkgName}`);
     }
 
     // 6. Check .pteroext bundle in release/
@@ -293,6 +317,7 @@ function verifyAllPackages() {
     // 7. Check manifest/backend wiring and that the archive ships it
     const wiring = verifyPackageBackend(pkgName, pkgDir, extJson, releaseBundlePath);
     const wiringNote = [
+      wiring.theme ? 'theme stylesheet archived' : null,
       wiring.screens > 0 ? `${wiring.screens} screen(s) registered` : null,
       wiring.phpFiles > 0 ? `${wiring.phpFiles} PHP file(s) archived` : null,
     ]

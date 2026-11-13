@@ -1,59 +1,108 @@
 # @nupanel/nuframe
 
-> Base UI framing, design tokens, and glassmorphism styling for **Pterodactyl 2.0**.
+> A CSS-only global colour theme for **Pterodactyl 2.0**.
 
-NuFrame is the foundational design token and framing extension for the NuPanel modular suite. It injects root-level CSS custom properties (`--nf-bg-glass`, `--nf-glass-blur`, `--nf-radius-md`, `--nf-radius-lg`, `--nf-border-subtle`, `--nf-accent`) and custom 6px scrollbars (`.nf-scrollbar`), establishing a sleek, elevated dark glass aesthetic across the panel.
+NuFrame is a CSS-only Pterodactyl **theme**. It recolours the dashboard, server
+pages, admin area and sign-in screens by remapping the panel's own design tokens.
+It also defines the `--nf-*` tokens and declares the `data-nf-*` settings that
+NuCards consumes, so the two packages stay usable independently.
+
+NuFrame must be **enabled and activated** as a theme. Enabling it alone does not
+change the panel.
 
 ---
 
 ## Features
 
-- **Root Design Tokens**: Global custom properties for glass backgrounds, blurs, borders, radiuses, and accents.
-- **Custom Scrollbars**: Subtle 6px custom scrollbars for terminals, tables, and long lists under `.nf-scrollbar`.
-- **Zero Core Changes**: Uses 100% `@pterodactyl/sdk` client-side extension mechanics with zero backend patches or core file mutations.
-- **Scoped Prefix**: Scoped styling using `nf-` prefix to eliminate CSS collisions with native panel components.
-- **Suite Foundation**: Powers unified styling across companion extensions (`NuCards`, `NuConsole`, `NuNav`) while allowing each to remain fully functional standalone.
+- **Global colour presets**: rosy, ebony, taupe, indigo and lavender. A preset
+  changes surfaces and the brand accent across the whole panel.
+- **Host-token coverage**: backgrounds, cards, popovers, text, primary/accent,
+  status colours, charts, sidebar aliases, terminal palette, editor palette,
+  text selection, scrollbars and browser chrome.
+- **Card backdrops and density**: five backdrop treatments (`wash`, `grid`,
+  `weave`, `glow`, `none`) and two density modes (`comfortable`, `compact`),
+  applied through `data-nf-bg` / `data-nf-density` and the `--nf-*` tokens.
+- **Server-rendered settings**: the panel writes `data-nf-tone`, `data-nf-bg` and
+  `data-nf-density` onto `<html>` before the page renders. No client bundle, no
+  provider and no first-paint flash.
+- **NuCards contract**: NuCards reads the tone/background attributes and uses the
+  `--nf-space-card` / `--nf-*` tokens. While NuFrame is active, its backdrop
+  setting overrides NuCards' per-egg `ncd-bg-*` backgrounds; NuCards still works
+  with the classic theme, keeping those per-egg backgrounds and its own
+  fallbacks.
+- **Dark only**: NuFrame offers the panel's dark scheme; it does not change the
+  light scaffold.
 
 ---
 
-## Extension Manifest
+## Installation
 
-- **ID**: `nuframe`
-- **Type**: Base Theme / UI Framing
-- **Scoped Prefix**: `nf`
-- **Entry**: `dist/client.js`
+### Web admin
 
----
-
-## Building & Packaging
-
-```bash
-# Build client bundle
-npm run build
-
-# Typecheck TypeScript
-npm run typecheck
-
-# Package into .pteroext distribution archive
-npm run package
-```
-
----
-
-## Installation on Pterodactyl 2.0
-
-### Web Admin
-1. In Panel Admin → **Extensions** → **Install**, upload `nuframe.pteroext` from the `release/` directory.
-2. Toggle **Enable**.
+1. Go to **Admin → Extensions**, install `nuframe.pteroext` and enable it.
+2. Go to **Admin → Themes**, choose NuFrame and click **Activate**.
+3. Open **Settings** on the NuFrame card to choose a preset.
 
 ### Artisan CLI
-```bash
-php artisan p:extension:install /path/to/release/nuframe.pteroext --enable
 
-# Enable or disable anytime
-php artisan p:extension:enable nuframe
-php artisan p:extension:disable nuframe
+```bash
+php artisan p:extension:install /path/to/nuframe.pteroext --enable
+php artisan p:theme:activate nuframe
 ```
+
+Preview NuFrame without switching every visitor by choosing **Preview for me** on
+**Admin → Themes**.
+
+---
+
+## Settings
+
+| Setting | Attribute | Default | Values |
+| --- | --- | --- | --- |
+| Colour preset | `data-nf-tone` | `rosy` | `rosy`, `ebony`, `taupe`, `indigo`, `lavender` |
+| Card backdrop | `data-nf-bg` | `wash` | `wash`, `grid`, `weave`, `glow`, `none` |
+| Card density | `data-nf-density` | `comfortable` | `comfortable`, `compact` |
+
+The card backdrop and density settings affect NuCards. While NuFrame is active,
+the backdrop setting overrides NuCards' per-egg `ncd-bg-*` presets through the
+theme's `.ncd-card` consumer hook; NuCards keeps those presets when used with
+the classic theme. The colour preset affects the whole panel.
+
+---
+
+## Building and packaging
+
+The package is plain CSS, built with PostCSS only. There is no client bundle.
+
+```bash
+npm run build     # writes dist/theme.css and child-theme inputs
+npm run verify    # manifest, token coverage, build and contrast checks
+npm run package   # build + verify + nuframe.pteroext
+```
+
+The build also writes `dist/theme-source.css`, `dist/classes.txt` and
+`dist/theme.json`, matching the artifacts a child theme expects when extending
+NuFrame. The archive contains only `extension.json`, `dist/theme.css` plus those
+child-theme artifacts, `README.md` and `package.json`.
+
+---
+
+## Theme structure
+
+```
+packages/nuframe/
+├── extension.json          # theme manifest and server-rendered settings
+├── src/theme.css           # the whole theme: tokens, presets and helpers
+├── scripts/build-theme.mjs # plain-CSS build to dist/theme.css
+├── scripts/verify-theme.mjs
+├── dist/theme.css          # built theme stylesheet
+└── README.md
+```
+
+The stylesheet is loaded after the panel's own CSS. `src/theme.css` keeps its
+host overrides in one unlayered `.dark` block, without `!important` and without
+restyling host component classes. Tone blocks only replace raw NuFrame values
+and each tone's `--theme-color`.
 
 ---
 

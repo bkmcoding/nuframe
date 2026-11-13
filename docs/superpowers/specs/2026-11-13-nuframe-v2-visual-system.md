@@ -1,7 +1,7 @@
 # NuFrame v2 — visual system
 
-**Status:** accepted 2026-11-13. Supersedes the glassmorphism section of
-`2026-11-12-nupanel-suite-design.md`.
+**Status:** accepted 2026-11-13; updated for the NuFrame 2.0 global theme.
+Supersedes the glassmorphism section of `2026-11-12-nupanel-suite-design.md`.
 
 **Why this document exists.** v1 was specified with adjectives ("glassmorphism",
 "polished", "modern") and no visual invariants, so review had five behavioural
@@ -17,33 +17,62 @@ no mono, no uppercase micro-labels, no hairlines as structure.
 
 ## 1. Tokens
 
-Everything below is a CSS custom property on `:root`, overridden per tone by
-`[data-nf-tone="…"]` on `<html>`.
+NuFrame is a CSS-only Pterodactyl theme (`"type": "theme"`), not a client
+extension. The panel links `dist/theme.css` after its own stylesheet, and the
+settings in `extension.json` write `data-nf-tone`, `data-nf-bg` and
+`data-nf-density` on `<html>` before the page renders. The build also emits
+`dist/theme-source.css`, `dist/classes.txt` and `dist/theme.json` so a child
+theme can extend NuFrame.
+
+Everything below is a CSS custom property. The raw NuFrame values live in an
+unlayered `.dark` block, overridden per tone by `[data-nf-tone="…"]` on
+`<html>`.
 
 | Token | Value (rosy default) | Rule |
 |---|---|---|
 | `--nf-surface-1` | `#1b181e` | card background |
 | `--nf-surface-2` | `#221e25` | card hover, chips |
-| `--nf-surface-3` | `#16131a` | inset wells only |
+| `--nf-surface-3` | `#16131a` | page background and inset wells |
 | `--nf-ink` | `#e9e5df` | names, values |
 | `--nf-ink-muted` | `#a29b94` | labels, secondary |
 | `--nf-ink-faint` | `#6f6a65` | eyebrow, units |
-| `--nf-accent` | `#92828d` | interactive only: focus, hover fill, bar fill |
+| `--nf-ink-inverse` | `#151217` | text on accent and status fills |
+| `--nf-accent` | `#92828d` | brand, links, focus, active fills, bar fill |
 | `--nf-radius-card` | `16px` | cards |
 | `--nf-radius-well` | `12px` | inset wells |
 | `--nf-radius-control` | `10px` | buttons, tiles |
-| `--nf-space-card` | `20px` | card padding (18px at compact density) |
-| `--nf-gap` | `18px` | between card bands |
+| `--nf-space-card` | `20px` | card padding (16px at compact density) |
+| `--nf-gap` | `18px` | between card bands (14px at compact density) |
 | `--nf-font` | Geist stack | one family, no mono |
 
 **Status colours are not toneable.** `--nf-status-running #83a888`,
 `--nf-status-starting #c2a173`, `--nf-status-stopping #b58585`,
-`--nf-status-offline #7b7671`. A tone change must never make "offline" look
-healthy.
+`--nf-status-offline #7b7671`, `--nf-status-caution #d3a06f`. A tone change must
+never make "offline" look healthy.
 
-**Tones:** `rosy` (#92828D), `ebony` (#545C52), `taupe` (#6C6061),
-`indigo` (#2E294E, accent lightened to `#a79fd6`), `lavender` (#7D869C).
-Tone changes surfaces only.
+**Tones:** `rosy` (#92828d), `ebony` (#93a08b), `taupe` (#a89695),
+`indigo` (#a79fd6), `lavender` (#9aa4bb). A tone changes surfaces and the brand
+accent only; status colours never shift.
+
+### 1a. Host token mapping
+
+The `.dark` block maps the panel's role tokens to NuFrame values, so a tone
+recolours every page rather than only NuCards:
+
+| Host group | Mapping |
+|---|---|
+| surfaces | `--background` → surface-3; `--card`, `--muted`, `--sidebar` → surface-1; `--popover`, `--secondary` → surface-2; `--sunken`, `--border`, `--input` derived |
+| text | `--foreground` and card/popover/secondary foregrounds → ink; `--muted-foreground` → ink-muted |
+| brand | `--primary`, `--accent`, `--ring` → accent; primary/accent foregrounds → ink-inverse |
+| status | running → `--success`, starting → `--warning`, stopping → `--destructive`, caution → `--caution`; `--state-foreground` → ink-inverse |
+| charts | chart-1..5 → accent, running, starting, caution, stopping |
+| detail | sidebar aliases, selection, scrollbar, terminal ANSI/chrome and editor/syntax tokens |
+| chrome | `--theme-color` = the tone's surface-3 hex |
+
+Radius, fonts, layout, spacing and shadows stay at the panel's values. The
+stylesheet has no `!important`, no `@layer` and no host component-class
+selectors. The one component hook is NuCards' documented `.ncd-card` layer,
+used only so the card-backdrop setting can override its per-egg backgrounds.
 
 ## 2. The two-object rule
 
@@ -170,15 +199,43 @@ Each of these shipped in v1 and each was called out as AI-generated:
 
 ## 5. Cross-extension contract
 
-`nuframe` and `nucards` ship as separate bundles with no shared module. They
-communicate through the DOM only:
+`nuframe` is a CSS-only theme and `nucards` is a client extension. They ship
+separately and communicate through the DOM only:
 
-- `nuframe` sets `data-nf-tone` and `data-nf-bg` on `<html>` from `config`.
-- `nucards` reads those attributes, falling back to `rosy` / `wash`.
-- Every token `nucards` consumes is read as `var(--nf-x, <standalone fallback>)`
-  so disabling `nuframe` degrades rather than breaks.
+- NuFrame's `theme.settings` write `data-nf-tone`, `data-nf-bg` and
+  `data-nf-density` on `<html>` before first paint; the theme stylesheet defines
+  the `--nf-*` tokens.
+- NuCards reads those attributes, falling back to `rosy` / `wash` when NuFrame is
+  not active. The theme's `[data-nf-bg] .ncd-card::before` rules override
+  per-egg `ncd-bg-*` presets while NuFrame is active; standalone NuCards keeps
+  those presets.
+- Every token NuCards consumes is read as `var(--nf-x, <standalone fallback>)`
+  so running with the classic theme degrades rather than breaks.
 
-## 6. Settings schema (`ExtensionConfig`)
+## 6. Settings
+
+### 6a. NuFrame theme settings (`extension.json`)
+
+```jsonc
+{
+  "type": "theme",
+  "theme": {
+    "stylesheet": "dist/theme.css",
+    "schemes": ["dark"],
+    "settings": {
+      "tone":       { "type": "select", "attribute": "data-nf-tone", "default": "rosy" },
+      "background": { "type": "select", "attribute": "data-nf-bg", "default": "wash" },
+      "density":    { "type": "select", "attribute": "data-nf-density", "default": "comfortable" }
+    }
+  }
+}
+```
+
+NuFrame has no provider and no JavaScript; the panel validates and renders these
+settings itself. The complete option lists live in
+`packages/nuframe/extension.json`.
+
+### 6b. NuCards config (`ExtensionConfig`)
 
 ```jsonc
 {
@@ -202,7 +259,7 @@ silently, never throw during `setup()`.
 
 ## 7. Acceptance criteria
 
-A card ships only if all six hold:
+A card or theme change ships only if all seven hold:
 
 1. Six cards read as six distinct servers, not one repeated stamp.
 2. Each card resolves into two objects (hero, well) at a glance.
@@ -210,4 +267,8 @@ A card ships only if all six hold:
 4. `42%` and `11.6 of 12 GB` are distinguishable without a legend; a value at
    its limit is obvious.
 5. No element closer than 14px to a card edge; one radius per tier.
-6. Changing the tone changes surfaces only — status colours never shift.
+6. Changing the tone changes surfaces and the brand accent only — status
+   colours never shift.
+7. Every NuFrame preset passes the theme verifier: required host tokens,
+   server-rendered attributes, `--theme-color` = surface-3, and WCAG AA text
+   contrast (3:1 for charts and graphics).

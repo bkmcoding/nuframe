@@ -1,108 +1,189 @@
-# NuPanel: Modular Pterodactyl 2.0 Extension Suite Design Doc
+# NuPanel: Modular Pterodactyl 2.0 Suite Design Doc
+
+> **Status:** updated 2026-11-13. NuFrame is now a CSS-only Pterodactyl theme
+> (`"type": "theme"`), not a client extension. The authoritative visual and
+> manifest details live in
+> [`2026-11-13-nuframe-v2-visual-system.md`](./2026-11-13-nuframe-v2-visual-system.md).
+> NuCards, NuConsole and NuNav remain independent client extensions.
 
 ## 1. Intent & Problem Space
 
-Pterodactyl 2.0 introduces an official extension system (`@pterodactyl/sdk`) allowing component replacements, slots, screens, and styling. However, most themes historically treated UI customization as an all-or-nothing monolith—forcing server administrators into rigid styling and bundled behaviors.
+Pterodactyl 2.0 introduces an official extension and theme system
+(`@pterodactyl/sdk`) allowing component replacements, slots, screens, styling
+and global colour themes. Most themes still treat UI customisation as an
+all-or-nothing monolith, forcing administrators into rigid styling and bundled
+behaviour.
 
-Inspired by Zen Browser's modular customization architecture ("Zen Mods"), **NuPanel** is a suite of focused, independent Pterodactyl 2.0 extensions. Each extension lives in a dedicated package within the `nupanel` monorepo, builds into its own `.pteroext` archive, and can be enabled, disabled, or configured independently in Pterodactyl's Admin → Extensions tab.
+Inspired by Zen Browser's modular customisation architecture ("Zen Mods"),
+**NuPanel** is a suite of focused, independent Pterodactyl 2.0 packages: one
+optional CSS-only theme plus three client extensions. Each package lives in a
+dedicated workspace, builds into its own `.pteroext` archive, and can be
+installed, enabled, disabled or configured independently.
 
 ---
 
 ## 2. Goals, Non-Goals & Anti-Goals
 
 ### Goals
-- **True Modularity**: Administrators install only what they want—whether just the server cards, just the console improvements, or the full suite.
-- **Clean Lifecycle & Zero Core Modifications**: Every extension operates strictly through `@pterodactyl/sdk` and Pterodactyl 2.0 manifest contracts. Disabling any extension instantly unmounts its component replacements and stylesheets with zero leftovers in core panel files.
-- **Egg-Aware Visual Identity**: Automatic high-definition artwork presets and color themes for popular game eggs (Minecraft, Rust, Valheim, Palworld, Node.js), plus custom banner image support.
-- **Console Ergonomics**: Terminal enhancements including log-level filtering (chat vs. warnings vs. stack traces), quick command triggers, and docked telemetry.
-- **Fast Keyboard Navigation**: Cross-server quick switcher (`Cmd+K`) preserving sub-screen context when hopping between servers.
-- **Automated Monorepo Tooling**: One-command root packaging (`npm run package:all`) generating individual `.pteroext` bundles for each package.
+- **True Modularity**: Administrators install only what they want — just the
+  theme, just the server cards, just the console improvements, or the full suite.
+- **Clean Lifecycle & Zero Core Modifications**: NuFrame uses the panel's native
+  theme contract and is activated in Admin → Themes. NuCards, NuConsole and
+  NuNav use `@pterodactyl/sdk` extension contracts and can be disabled without
+  leftovers in core panel files.
+- **Global Colour Control**: NuFrame can recolour the whole panel in five tone
+  presets, with five card backdrops and two density modes. The panel renders the
+  chosen settings as `<html>` attributes before first paint.
+- **Egg-Aware Visual Identity**: Automatic high-definition artwork presets and
+  colour themes for popular game eggs (Minecraft, Rust, Valheim, Palworld,
+  Node.js), plus custom banner image support.
+- **Console Ergonomics**: Terminal enhancements including log-level filtering
+  (chat versus warnings versus stack traces), quick command triggers, and docked
+  telemetry.
+- **Fast Keyboard Navigation**: Cross-server quick switcher (`Cmd+K`) preserving
+  sub-screen context when hopping between servers.
+- **Automated Monorepo Tooling**: One-command root packaging
+  (`npm run package:all`) generating individual `.pteroext` bundles for every
+  package.
 
 ### Non-Goals
-- Rewriting Pterodactyl backend daemon logic, Wings communication, or core panel routing.
-- Creating a proprietary extension loader—NuPanel adheres 100% to Pterodactyl 2.0's native `.pteroext` standard.
+- Rewriting Pterodactyl backend daemon logic, Wings communication, or core panel
+  routing.
+- Creating a proprietary extension loader — NuPanel adheres to Pterodactyl
+  2.0's native `.pteroext` standard.
 
 ### Anti-Goals
-- No global CSS contamination: Every package must enforce its own strict Tailwind prefix and selector isolation (e.g. `nf-`, `ncd-`, `nc-`, `nn-`).
-- No bundling of duplicate runtime libraries: All extensions externalize `react`, `react-dom`, `@pterodactyl/sdk`, and `@tanstack/react-query` to utilize the host panel's shared singleton instances.
+- No global CSS contamination from client extensions: NuCards, NuConsole and
+  NuNav enforce their own Tailwind prefix and selector isolation (`ncd-`, `nc-`,
+  `nn-`). NuFrame is the deliberate exception: its theme stylesheet remaps host
+  design tokens under `.dark` without `!important`, `@layer` or host
+  component-class selectors.
+- No bundling of duplicate runtime libraries: client extensions externalise
+  `react`, `react-dom`, `@pterodactyl/sdk`, and `@tanstack/react-query` to use
+  the host panel's shared singleton instances. NuFrame has no JavaScript bundle.
 
 ---
 
 ## 3. Approaches Considered & Selected
 
 | Approach | Architecture | Trade-offs | Decision |
-|---|---|---|---||
+|---|---|---|---|
 | **1. Unified Master Extension** | Single large extension with internal toggle switches in an admin drawer. | Easy single-file install, but forces all code into one bundle and doesn't allow true feature isolation. | Rejected by user |
-| **2. Modular Micro-Extension Suite (NuPanel)** | Monorepo containing isolated subfolder packages (`packages/nuframe`, `packages/nucards`, `packages/nuconsole`, `packages/nunav`), each compiling to its own `.pteroext`. | Highly customizable, clean separation of concerns, zero bloat if users only want specific features. | **Selected by user** |
+| **2. Modular Package Suite (NuPanel)** | Monorepo containing isolated packages (`packages/nuframe`, `packages/nucards`, `packages/nuconsole`, `packages/nunav`), each producing its own `.pteroext`. | Highly customisable, clean separation of concerns, zero bloat if users only want specific features. | **Selected by user** |
 
 ---
 
-## 4. Extension Architecture & Suite Breakdown
+## 4. Architecture & Suite Breakdown
 
 The monorepo is structured under `packages/`:
 
 ```
-nupanel/
+nuframe/
 ├── package.json                   # Root workspace config (npm workspaces: ["packages/*"])
-├── README.md                      # Suite overview, showcase, and installation guide
+├── README.md                      # Suite overview, installation and verification guide
 ├── docs/
 │   └── superpowers/specs/
-│       └── 2026-11-12-nupanel-suite-design.md
+│       ├── 2026-11-12-nupanel-suite-design.md
+│       └── 2026-11-13-nuframe-v2-visual-system.md
 └── packages/
-    ├── nuframe/                   # Base UI framing & design tokens
+    ├── nuframe/                   # CSS-only global colour theme
     ├── nucards/                   # Server card replacements & game egg themes
     ├── nuconsole/                 # Console ergonomics & log stream filtering
     └── nunav/                     # Navigation hierarchy & Cmd+K switcher
 ```
 
-### Package 1: `NuFrame` (Base Framing & Tokens)
-- **ID**: `nuframe` | **Prefix**: `nf`
-- **Target**: Global panel framing, refined typography, translucent card containers, custom 6px scrollbars, subtle elevation tokens.
-- **Entry**: `dist/client.js` with `styles.css`.
+### Package 1: `NuFrame` (CSS-only global theme)
+
+- **ID**: `nuframe` | **Version**: `2.0.0` | **Type**: `theme`
+- **Stylesheet**: `dist/theme.css`, loaded after the panel's own stylesheet
+- **Parent theme**: `classic` | **Schemes**: `dark`
+- **Activation**: installed and enabled in **Admin → Extensions**, then
+  **activated** in **Admin → Themes**. Enabling alone does not change the panel.
+- **Artifacts**: `dist/theme.css` plus child-theme inputs
+  (`theme-source.css`, `classes.txt`, `theme.json`). No `dist/client.js`, no
+  provider, no PHP.
+- **Settings** (server-rendered as `<html>` attributes before first paint):
+
+| Key | Attribute | Default | Values |
+|---|---|---|---|
+| `tone` | `data-nf-tone` | `rosy` | `rosy`, `ebony`, `taupe`, `indigo`, `lavender` |
+| `background` | `data-nf-bg` | `wash` | `wash`, `grid`, `weave`, `glow`, `none` |
+| `density` | `data-nf-density` | `comfortable` | `comfortable`, `compact` |
+
+NuFrame's stylesheet maps host tokens for surfaces, text, brand, statuses,
+charts, sidebar, terminal, editor, selection, scrollbars and browser chrome.
+The five tone blocks change only raw NuFrame values and `--theme-color`; the
+host-token map stays shared. `--nf-*` tokens and `nf-*` helper classes remain.
 
 ### Package 2: `NuCards` (Server Identity & Egg Banners)
-- **ID**: `nucards` | **Prefix**: `ncd`
-- **Target**: Replaces `dashboard.serverCard`.
+
+- **ID**: `nucards` | **Prefix**: `ncd` | **Type**: client extension
+- **Target**: replaces `dashboard.serverCard` (and list views where supported).
 - **Features**:
-  - Default game artwork based on server Egg (built-in SVG/WebP assets for Paper/Fabric/Forge Minecraft, Rust, Ark, Valheim, Palworld, Node/Python/Java generic).
-  - Custom Banners: 100% frontend. Supports curated built-in game presets, extension settings mapping, or per-server image URLs via server description tag (e.g. `[banner: https://...]`). No database migrations or backend daemon changes required.
-  - Fallback Token Isolation: Embeds fallback variables (`var(--nf-glass-blur, 16px)`) so it functions standalone if NuFrame is disabled.
-  - Redesigned metrics layout (CPU, RAM, Disk, Uptime) and glowing status indicators.
+  - Default game artwork based on server egg (built-in SVG/WebP assets for
+    Paper/Fabric/Forge Minecraft, Rust, Ark, Valheim, Palworld, and generic
+    Node/Python/Java).
+  - Custom banners: 100% frontend. Supports curated built-in game presets,
+    extension settings mapping, or per-server image URLs via a server
+    description tag (e.g. `[banner: https://...]`). No database migrations or
+    backend daemon changes required.
+  - Fallback token isolation: embeds fallback variables so it renders
+    standalone when the NuFrame theme is not active.
+  - While NuFrame is active, the theme's backdrop setting overrides NuCards'
+    per-egg `ncd-bg-*` presets through the documented `.ncd-card` hook. With the
+    classic theme, the per-egg backgrounds remain in effect.
+  - Redesigned metrics layout (CPU, RAM, disk, uptime) and glowing status
+    indicators.
 
 ### Package 3: `NuConsole` (Terminal & Telemetry Ergonomics)
-- **ID**: `nuconsole` | **Prefix**: `nc`
-- **Target**: Replaces or augments server console.
+
+- **ID**: `nuconsole` | **Prefix**: `nc` | **Type**: client extension
+- **Target**: augments `server.console.toolbar`.
 - **Features**:
-  - Log stream category filters (Tabs or pills: `All`, `Chat`, `Warnings`, `Errors/Crashes`).
+  - Log stream category filters (All, Chat, Warnings, Errors/Crashes).
   - Collapsible Java/Rust stack traces.
-  - Real-time search inside console buffer.
+  - Real-time search inside the console buffer.
   - Quick-action command buttons (e.g. reload, tps, status).
 
 ### Package 4: `NuNav` (Navigation & Fast Server Switcher)
-- **ID**: `nunav` | **Prefix**: `nn`
-- **Target**: Navigation slots & `Cmd+K` palette.
+
+- **ID**: `nunav` | **Prefix**: `nn` | **Type**: client extension
+- **Target**: navigation slots and the `Cmd+K` palette.
 - **Features**:
-  - Persistent quick switcher popup (`Cmd+K` / `Ctrl+K`) to jump between servers in under 1 second without leaving current screen.
-  - Retains view context (e.g. jumping from Server 1's File Manager switches directly to Server 2's File Manager).
+  - Persistent quick switcher popup (`Cmd+K` / `Ctrl+K`) to jump between
+    servers without leaving the current screen.
+  - Retains view context (for example, Server A's file manager to Server B's
+    file manager) including query/hash where valid.
 
 ---
 
 ## 5. Build, Packaging & Distribution
 
-Each package contains its own `extension.json`, `vite.config.ts`, and `package.json`.
+Every workspace package contains its own `extension.json` and `package.json`.
+NuCards, NuConsole and NuNav also carry `vite.config.ts` and
+`tailwind.config.ts`; NuFrame is plain CSS built with PostCSS and has no Vite
+config or client entry.
 
 ### Commands
-- **`npm run dev`** (in any package): Runs package-level preview/dev.
-- **`npm run build`** (in any package): Builds `dist/client.js` for that extension.
-- **`npm run package`** (in any package): Packages the extension into `<id>.pteroext`.
-- **`npm run build:all`** (root): Runs build across all workspace packages.
-- **`npm run package:all`** (root): Packages all 4 `.pteroext` archives into a root `dist/` or `release/` folder for instant distribution.
+- **`npm run build`** (in `packages/nuframe`): writes `dist/theme.css` and the
+  child-theme artifacts.
+- **`npm run build`** (in a client extension): writes `dist/client.js`.
+- **`npm run verify`** (in `packages/nuframe`): checks the theme manifest,
+  token map, presets, densities, consumer hook and contrast.
+- **`npm run package`** (in any package): packages that package's
+  `<id>.pteroext`.
+- **`npm run build:all`** (root): runs each workspace package's build.
+- **`npm run package:all`** (root): builds and collects all `.pteroext`
+  archives in `release/`.
 
 ---
 
 ## 6. Migration Plan for Existing Repo
 
-1. Move the current initial styling files into `packages/nuframe/`.
-2. Initialize `packages/nucards/`, `packages/nuconsole/`, and `packages/nunav/` scaffolds.
+1. Move the global colour work into `packages/nuframe/` as `src/theme.css` with
+   a theme manifest and plain-CSS build.
+2. Initialize `packages/nucards/`, `packages/nuconsole/`, and
+   `packages/nunav/` as independent client extensions.
 3. Configure root npm workspaces (`"workspaces": ["packages/*"]`).
-4. Update root README with suite documentation, screenshots/demos, and individual package installation guides.
+4. Update the root README and package READMEs with installation, activation,
+   settings, standalone fallbacks and verification instructions.

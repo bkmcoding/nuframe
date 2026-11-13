@@ -1,45 +1,62 @@
-# NuPanel Modular Extension Suite for Pterodactyl 2.0
+# NuPanel Modular Suite for Pterodactyl 2.0
 
-> A decoupled, modular frontend extension suite providing next-generation glassmorphism design tokens, enhanced server cards, terminal ergonomics, and cross-server fast switching for **Pterodactyl 2.0**.
+> A modular suite of independent extensions and one optional CSS-only theme for **Pterodactyl 2.0**: global colour presets, enhanced server cards, terminal ergonomics, and cross-server fast switching.
 
 ---
 
 ## Architecture & Suite Philosophy
 
-The NuPanel suite is architectured specifically for Pterodactyl 2.0's native extension engine (`@pterodactyl/sdk`), adhering to strict principles of isolation, modularity, and zero core intrusion:
+The NuPanel suite is built on Pterodactyl 2.0's native extension and theme engine, with no core modifications:
 
-- **100% Native Extension Architecture**: Leverages standard Pterodactyl 2.0 extension manifests (`extension.json`), ES module client bundles (`dist/client.js`), and `.pteroext` distribution archives.
-- **Zero Core Modifications**: No core file modifications, vendor overrides, or backend database migrations. Installing, enabling, disabling, or updating extensions leaves host panel installations clean and update-proof.
-- **Decoupled Cherry-Pick Modularity**: The suite is not an all-or-nothing monolith. Each extension is developed as an independent npm workspace package and bundled into its own standalone `.pteroext` archive. Server administrators can deploy only the capabilities they need.
-- **Design Token Hierarchy with Standalone Fallbacks**: While `NuFrame` establishes global design tokens (`--nf-bg-glass`, `--nf-glass-blur`, `--nf-radius-md`, `--nf-radius-lg`, `--nf-border-subtle`, `--nf-accent`) and custom scrollbars (`.nf-scrollbar`), all companion packages (`NuCards`, `NuConsole`, `NuNav`) define local fallback values. They look best together, but render flawlessly when installed individually.
-- **CSS Namespace Isolation**: Every package enforces its own scoped Tailwind CSS prefix (`nf-`, `ncd-`, `nc-`, `nn-`), eliminating class collisions with native Pterodactyl views, administrative dashboards, or third-party extensions.
+- **Native Pterodactyl 2.0**: NuFrame is a CSS-only `type: "theme"` package; NuCards, NuConsole and NuNav are independent client extensions.
+- **Zero Core Modifications**: No core file changes, vendor overrides or database migrations. Install, enable, disable or remove packages without touching the panel checkout.
+- **Decoupled Cherry-Pick Modularity**: Each package is a separate workspace and `.pteroext` archive. NuFrame can be activated as the panel theme; the companion extensions can be enabled independently.
+- **Design Token Hierarchy with Standalone Fallbacks**: NuFrame maps the panel's host tokens globally and exposes the `--nf-*` contract. NuCards, NuConsole and NuNav keep local fallbacks and work with the classic theme.
+- **Scoped CSS for Extensions**: Companion bundles use `ncd-`, `nc-` and `nn-` prefixes. NuFrame is the deliberate exception: a theme stylesheet overrides host design tokens under `.dark`, without `!important`, `@layer` or host component-class selectors.
 
 ---
 
 ## Feature Matrix
 
-| Package | Manifest ID | Extension Type / Slot | Prefix | Standalone Capable | Key Highlights |
+| Package | Manifest ID | Type / Integration | Prefix | Standalone Capable | Key Highlights |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| **[NuFrame](packages/nuframe)** | `nuframe` | Base Theme / Design Tokens | `nf-` | Yes | Global CSS custom properties, glassmorphism surface styling, subtle 6px scrollbars (`.nf-scrollbar`). |
-| **[NuCards](packages/nucards)** | `nucards` | Component Replacement (`dashboard.serverCard`) | `ncd-` | Yes | Dynamic egg SVG presets (Minecraft, Rust, Ark, Valheim, Palworld, Node, Python, Generic), description banner tags (`[banner: https://...]`), glowing telemetry meters. |
-| **[NuConsole](packages/nuconsole)** | `nuconsole` | Slot Augmentation (`server.console.toolbar`) | `nc-` | Yes | Non-destructive terminal overlay, category filtering pills (All, Chat, Warn, Error), one-click quick commands (Restart, Reload, TPS), live log search overlay. |
-| **[NuNav](packages/nunav)** | `nunav` | Global UI Navigation | `nn-` | Yes | Global `Cmd+K` / `Ctrl+K` spotlight palette, sub-route context retention across server switches (`/files`, `/console`, etc.), fuzzy multi-attribute search, keyboard navigation. |
+| **[NuFrame](packages/nuframe)** | `nuframe` | Pterodactyl theme (CSS-only) | global host tokens | Yes, as a theme | Five colour presets, five card backdrops, two densities, host surfaces/text/brand/status/charts, terminal/editor/selection/scrollbars, browser-chrome colour. |
+| **[NuCards](packages/nucards)** | `nucards` | Component replacement (`dashboard.serverCard`) | `ncd-` | Yes | Responsive server cards, egg artwork, banner tags, telemetry, standalone fallbacks. |
+| **[NuConsole](packages/nuconsole)** | `nuconsole` | Slot augmentation (`server.console.toolbar`) | `nc-` | Yes | Console filters, quick commands, live log search. |
+| **[NuNav](packages/nunav)** | `nunav` | Global UI navigation | `nn-` | Yes | `Cmd+K` / `Ctrl+K` spotlight switcher and sub-route retention. |
+
+NuFrame must be **enabled and activated** as a theme. Enabling it alone does not change the panel.
 
 ---
 
 ## Suite Packages
 
 ### 1. NuFrame (`packages/nuframe`)
-Foundational design system and UI framing. Injects unified CSS custom properties and custom scrollbars to establish an elevated dark-glass aesthetic across the entire panel.
+
+Global design system and colour theme. Five presets (rosy, ebony, taupe, indigo,
+lavender) remap the panel's surfaces, text, brand, statuses, charts, sidebar,
+terminal, editor, selection, scrollbars and browser-chrome colour. Five card
+backdrops (wash, grid, weave, glow, none) and two densities (comfortable,
+compact) are written by the panel as `data-nf-*` attributes. NuFrame also
+defines the `--nf-*` tokens that NuCards consumes.
 
 ### 2. NuCards (`packages/nucards`)
-Overhauls dashboard server cards with visual polish. Features automatic game egg artwork presets, support for custom user banners directly via server descriptions (`[banner: https://...]`), and glowing status telemetry.
+
+Server card replacements with game artwork, banner tags and telemetry. Reads
+NuFrame's `data-nf-tone` / `data-nf-bg` attributes and its `--nf-space-card`
+density token, with local fallbacks when the NuFrame theme is not active. While
+NuFrame is active, its card-backdrop setting overrides NuCards' per-egg
+`ncd-bg-*` backgrounds; with the classic theme, NuCards keeps them.
 
 ### 3. NuConsole (`packages/nuconsole`)
-Supercharges the Pterodactyl server terminal without touching core WebSocket streams or xterm instances. Injects an ergonomic toolbar with one-click log category filters, common server commands, and a live search overlay.
+
+Console toolbar with category filters, one-click commands and a live log search
+overlay, without touching the core terminal stream.
 
 ### 4. NuNav (`packages/nunav`)
-Provides an instantaneous spotlight search palette triggered by `Cmd+K` or `Ctrl+K`. Carries active sub-routes (such as `/files`, `/console`, `/databases`, `/schedules`) across server switches, allowing fluid multi-server management.
+
+Spotlight search palette with keyboard navigation and cross-server sub-route
+retention.
 
 ---
 
@@ -48,22 +65,17 @@ Provides an instantaneous spotlight search palette triggered by `Cmd+K` or `Ctrl
 ```
 nuframe/
 ├── packages/
-│   ├── nuframe/                # Base theme & design tokens (@nupanel/nuframe)
+│   ├── nuframe/                # CSS-only theme (@nupanel/nuframe)
 │   ├── nucards/                # Server card replacements (@nupanel/nucards)
-│   ├── nuconsole/              # Terminal ergonomics & filters (@nupanel/nuconsole)
-│   ├── nunav/                  # Spotlight switcher & route retention (@nupanel/nunav)
-│   └── shared/                 # Ambient TypeScript definitions (pterodactyl-sdk.d.ts)
+│   ├── nuconsole/              # Terminal ergonomics (@nupanel/nuconsole)
+│   ├── nunav/                  # Spotlight switcher (@nupanel/nunav)
+│   └── shared/                 # Ambient TypeScript SDK types
 ├── scripts/
-│   ├── package-all.js          # Builds and collects all .pteroext archives into release/
-│   ├── verify-workspaces.js    # Validates monorepo structure and naming conventions
-│   └── verify-all-packages.js  # Integration test validating all packages and release bundles
-├── release/                    # Generated .pteroext distribution archives
-│   ├── nuframe.pteroext
-│   ├── nucards.pteroext
-│   ├── nuconsole.pteroext
-│   └── nunav.pteroext
-├── package.json                # Root npm workspaces manifest
-└── README.md                   # Suite documentation
+│   ├── package-all.js          # Builds and collects .pteroext archives
+│   ├── verify-workspaces.js    # Workspace and naming checks
+│   └── verify-all-packages.js  # Manifest, build and archive checks
+├── release/                    # Generated distribution archives
+└── README.md
 ```
 
 ---
@@ -71,43 +83,34 @@ nuframe/
 ## Building & Packaging
 
 ### Prerequisites
+
 - **Node.js**: `≥ 20.0.0`
 - **npm**: `≥ 10.0.0`
-- **zip** CLI utility (standard on macOS and Linux)
+- **zip** CLI utility
 
-### Monorepo Workflows
+### Monorepo workflows
 
 ```bash
-# Install dependencies across all packages
 npm install
-
-# Build all packages simultaneously
-npm run build:all
-
-# Build and package all extensions into root release/ directory
-npm run package:all
-
-# Run monorepo workspace validation
+npm run build:all      # build every package
+npm run package:all    # build and collect archives into release/
 node scripts/verify-workspaces.js
-
-# Run full integration verification
 node scripts/verify-all-packages.js
 ```
 
-### Building an Individual Package
-
-You can develop and package any package individually from its package directory:
+### Individual packages
 
 ```bash
-cd packages/nucards
+# CSS-only theme
+cd packages/nuframe
+npm run build          # writes dist/theme.css
+npm run verify         # manifest, tokens, presets and contrast audit
+npm run package        # build + verify + nuframe.pteroext
 
-# Typecheck
+# Client extensions
+cd packages/nucards    # or nuconsole / nunav
 npm run typecheck
-
-# Run unit tests
-npx vitest run
-
-# Build and package archive
+npm run build          # writes dist/client.js
 npm run package
 ```
 
@@ -115,71 +118,59 @@ npm run package
 
 ## Installation on Pterodactyl 2.0
 
-All packaged archives are located in the `release/` directory as standard `.pteroext` files:
-- `release/nuframe.pteroext`
-- `release/nucards.pteroext`
-- `release/nuconsole.pteroext`
-- `release/nunav.pteroext`
+Archives live in `release/`: `nuframe.pteroext`, `nucards.pteroext`,
+`nuconsole.pteroext` and `nunav.pteroext`.
 
-### Method 1: Admin Web Interface
-1. Log in to your Pterodactyl 2.0 Panel as an administrator.
-2. Navigate to **Admin → Extensions**.
-3. Click **Install** and select any `.pteroext` archive from `release/`.
-4. Check **Enable after install** (or toggle it on when desired).
+### Method 1: Admin web interface
+
+1. Log in as an administrator.
+2. Go to **Admin → Extensions** and install the desired archives.
+3. Enable the packages you want.
+4. For NuFrame, go to **Admin → Themes**, select NuFrame and click **Activate**.
+5. Choose **Settings** on the NuFrame card to select a colour preset.
 
 ### Method 2: Artisan CLI
 
-Install any or all extensions directly using the official Pterodactyl 2.0 Artisan commands:
-
 ```bash
-# Install and enable NuFrame
+# Install and enable the theme, then activate it
 php artisan p:extension:install /path/to/release/nuframe.pteroext --enable
+php artisan p:theme:activate nuframe
 
-# Install and enable NuCards
+# Companion extensions
 php artisan p:extension:install /path/to/release/nucards.pteroext --enable
-
-# Install and enable NuConsole
 php artisan p:extension:install /path/to/release/nuconsole.pteroext --enable
-
-# Install and enable NuNav
 php artisan p:extension:install /path/to/release/nunav.pteroext --enable
 ```
 
-### Managing Extensions
+To return the panel to classic, run `php artisan p:theme:activate classic` or
+activate another theme in **Admin → Themes**.
 
-Extensions can be toggled on or off instantly without rebuilding the panel:
-
-```bash
-# Enable an extension
-php artisan p:extension:enable nuframe
-php artisan p:extension:enable nucards
-
-# Disable an extension
-php artisan p:extension:disable nuconsole
-php artisan p:extension:disable nunav
-```
-
-### Local Development Watch Mode
-
-To link and hot-reload changes against a local Pterodactyl 2.0 panel during development:
+### Local development
 
 ```bash
+# NuFrame is plain CSS: rebuild it after editing src/theme.css.
+npm --prefix packages/nuframe run build
 php artisan p:extension:dev /path/to/nuframe/packages/nuframe --watch
 ```
 
+The extension dev watcher does not run NuFrame's PostCSS build. Rerun
+`npm run build` in `packages/nuframe` after each theme CSS change.
+
 ---
 
-## Verification & Testing
-
-Run the comprehensive suite test suite to verify all workspaces, manifests, author constraints, client builds, and release archives:
+## Verification
 
 ```bash
-# Verify workspace configuration
-node scripts/verify-workspaces.js
-
-# Verify all 4 packages, manifests, author metadata, and release archives
-node scripts/verify-all-packages.js
+node scripts/verify-workspaces.js   # workspace and naming
+node scripts/verify-all-packages.js # manifests, builds and release archives
 ```
+
+NuFrame's own verifier runs as part of `npm run package` and checks the manifest
+(`type: "theme"`, `dist/theme.css`, parent `classic`, dark scheme), the three
+server-rendered settings, all five exact tone values, all five backdrops, both
+densities, the required host-token map, browser-chrome colour, the documented
+`.ncd-card` backdrop hook, absence of a client bundle/`!important`/`@layer`, and
+WCAG contrast.
 
 ---
 
