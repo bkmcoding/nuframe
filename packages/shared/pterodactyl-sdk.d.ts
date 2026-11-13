@@ -14,8 +14,30 @@ declare module '@pterodactyl/sdk' {
   }
 
   export interface ExtensionScreens {
-    register: (id: string, importer: () => Promise<any>) => void;
+    register: (id: string, importer: () => Promise<{ default: React.ComponentType<any> }>) => void;
   }
+
+  export interface ScreenComponentProps {
+    pathname?: string;
+    search?: string;
+    params?: Record<string, string>;
+  }
+
+  export interface HttpResponse<T> {
+    data: T;
+  }
+
+  export interface ExtensionHttp {
+    get: <T = any>(url: string, config?: Record<string, unknown>) => Promise<HttpResponse<T>>;
+    put: <T = any>(url: string, data?: unknown, config?: Record<string, unknown>) => Promise<HttpResponse<T>>;
+  }
+
+  export const http: ExtensionHttp;
+
+  export const toast: {
+    success: (message: string) => void;
+    error: (message: string) => void;
+  };
 
   export type ServerCardModel = {
     uuid: string;

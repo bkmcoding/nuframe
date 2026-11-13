@@ -1,8 +1,8 @@
 # @nupanel/nucards
 
-> Enhanced server card replacements with custom egg banners and telemetry indicators for **Pterodactyl 2.0**.
+> Enhanced server card replacements with game artwork, a status chip and live resource telemetry for **Pterodactyl 2.0**.
 
-NuCards replaces the default Pterodactyl 2.0 server dashboard card component (`dashboard.serverCard`) with rich visual cues, customizable banner backgrounds, dynamic game egg themes, and live resource telemetry meters.
+NuCards replaces the default Pterodactyl 2.0 server dashboard card component (`dashboard.serverCard`) with a calmer layout: one hero figure (players online), an inset telemetry well, a status chip, and artwork that adapts to the game behind the server.
 
 Part of the **NuPanel Modular Extension Suite**.
 
@@ -10,11 +10,12 @@ Part of the **NuPanel Modular Extension Suite**.
 
 ## Features
 
-- **Dynamic Egg Artwork Presets**: Built-in SVG/CSS game themes for Minecraft, Rust, Ark, Valheim, Palworld, Node.js, Python, and generic servers based on egg/docker image detection.
-- **Custom Description Banners**: Server owners can customize their card banner simply by adding a `[banner: https://...]` tag to their server description — zero backend migrations required.
-- **Resource Telemetry Meters**: Visual glowing status dots (running, starting, stopping, offline) and progress indicators for CPU, RAM, and disk utilization.
-- **Scoped Tailwind Prefix**: Scoped under `ncd-` to guarantee zero interference with panel styling.
-- **Standalone Fallbacks**: Fully operational whether installed independently or alongside `NuFrame`.
+- **Game artwork**: Steam key art for supported titles (opt-in), procedural motifs for everything else, and per-server or per-game custom image URLs.
+- **Custom description banners**: server owners can set their own card background with a `[banner: https://...]` tag in the server description — no migrations, no backend.
+- **Telemetry at a glance**: status chip (running, starting, stopping, offline), players online, and CPU / memory / disk with a single meter under memory.
+- **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
+- **Standalone fallbacks**: fully operational whether installed independently or alongside `NuFrame`.
+- **Admin artwork page**: **Admin → NuCards** searches Modrinth and attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs.
 
 ---
 
@@ -24,6 +25,179 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Type**: Component Replacement (`dashboard.serverCard`)
 - **Scoped Prefix**: `ncd`
 - **Entry**: `dist/client.js`
+- **Backend**: `NuCards\NuCardsProvider` (`server/`), PHP 8.3+
+- **Admin screen**: `modpacks` at `/panel/nucards`
+
+---
+
+## Card artwork settings
+
+Three optional config keys control where card backgrounds come from. All are read from the extension config at startup; unset keys fall back to the bundled procedural motifs, so a fresh install needs no configuration at all.
+
+The settings are declared by the extension's PHP provider and appear in **Admin → Extensions → NuCards**. Changes reach the cards after a page reload. Two per-server maps (`art` and `modpack`) are also editable from **Admin → NuCards**, which is the easier path when there are more than a couple of servers.
+
+### Admin → NuCards
+
+`/panel/nucards` lists every server with a filter by name, UUID or egg. Each row has two independent actions:
+
+- **Choose pack** searches Modrinth modpacks live and stores the chosen slug in `modpack[<uuid>]`. This is the reliable answer for packs that were installed by hand (dropped in by zip/Java), where no egg or file name identifies them. When search cannot find a renamed pack, the dialog also accepts a Modrinth slug, project id, or a pasted `https://modrinth.com/modpack/…` URL; the project is confirmed before saving so a typo cannot be stored.
+- **Set URL** stores an `https://` image in `art[<uuid>]`, previewed before saving, and **Remove** clears it.
+
+Both writes go through `/api/admin/extensions/nucards` and land in the extension settings store, so they apply to everyone who views the dashboard — no migration, no per-card request. The page also shows a one-click **Enable Modrinth artwork** action when `artSource` does not include `modrinth`, because picked packs have no effect until it does.
+
+Only root administrators can open admin screens, so the page is safe to leave enabled on a shared panel.
+
+Both maps remain ordinary frontend settings, so the Panel's own **Admin → Extensions** form still shows them as JSON textareas for bulk edits. The NuCards page is the normal way to change one server; the textarea is for pasting a whole map at once.
+
+Artwork is resolved in this order, stopping at the first usable hit:
+
+1. `art[<server uuid>]` — a custom URL for one server
+2. `artByEgg[<game key>]` — a custom URL for every server of one game
+3. `[banner: https://...]` in the server description — set by the server owner
+4. Steam key art — only when `artSource` is `"steam"`
+5. Procedural motif — bundled, always available
+
+If an image fails to load (blocked by CSP, deleted, blocked network), the card drops to the next step in the list. It never renders an empty card. Every image is drawn under a fixed scrim, so contrast does not depend on the artwork.
+
+All URLs must be `https://`. `http://`, `data:` and relative URLs are ignored.
+
+### `artSource` — turn on Steam artwork
+
+`"preset"` (default), `"steam"` or `"modrinth"` — a single value or a list such as `["preset", "steam", "modrinth"]`. Steam and Modrinth are the only options that make requests to a third party, so both are off unless you ask for them.
+
+```json
+{ "artSource": "steam" }
+```
+
+Enabling it fetches `header.jpg` from Valve's CDN for supported games, which reveals your panel viewers' IP addresses to Valve. Two practical limits:
+
+- **CSP**: if the panel's `img-src` policy blocks `shared.fastly.steamstatic.com`, the cards silently fall back to procedural motifs. Nothing breaks, you just get the bundled art.
+- **Coverage**: only titles that exist on Steam have key art — Rust, ARK, Valheim, Palworld, 7 Days to Die, Terraria, Garry's Mod, Project Zomboid, DayZ, Satisfactory, Squad, Counter-Strike 2, Conan Exiles, The Forest, V Rising. Minecraft (Paper, Fabric, Forge, Vanilla), Node.js and Python servers use motifs or your own URLs.
+
+### `art` — one image for one server
+
+Maps a server UUID to an image URL. Use this when a specific community server needs its own art.
+
+```json
+{
+  "art": {
+    "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": "https://cdn.example.com/banners/survival.png"
+  }
+}
+```
+
+Find the UUID in the panel URL when viewing the server, or with `php artisan p:server:list`.
+
+### `artByEgg` — one image for a whole game
+
+Maps a game key to an image URL, applied to every server whose egg matches. Useful when you host many servers of the same game and want consistent branding.
+
+```json
+{
+  "artByEgg": {
+    "minecraft": "https://cdn.example.com/banners/minecraft.png",
+    "rust": "https://cdn.example.com/banners/rust.png"
+  }
+}
+```
+
+Valid game keys: `minecraft`, `rust`, `ark`, `valheim`, `palworld`, `7dtd`, `terraria`, `gmod`, `zomboid`, `dayz`, `satisfactory`, `squad`, `cs2`, `conan`, `forest`, `vrising`.
+
+Per-server `art` always wins over `artByEgg`. Both are matched case-insensitively against the egg name and Docker image, so a `Paper` egg resolves to `minecraft`.
+
+### `modpack` — Modrinth modpack art
+
+Maps a server UUID to a Modrinth project slug or 8-character project id. The project's icon replaces the generic tile glyph, its first non-animated gallery image can become the card background, and its dominant colour tints the memory bar only.
+
+```json
+{
+  "artSource": ["preset", "modrinth"],
+  "modpack": {
+    "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": "cobblemon"
+  }
+}
+```
+
+Server owners can set this themselves with `[modpack: cobblemon]` in the description. A configured value always wins over the tag. The easiest way to fill the map is **Admin → NuCards → Choose pack**, which searches Modrinth and writes the slug for you.
+
+**Bundled auto-detection** covers 14 modpacks that are published on Modrinth, matched against the egg name and Docker image:
+
+- **Cobblemon:** Cobblemon Delta, COBBLEVERSE, Cobblemon Official (NeoForge), Cobblemon Official (Fabric)
+- **Better MC:** BMC2 (Fabric), BMC4 (Forge)
+- **Adventure:** Prominence II: Hasturian Era, The Pixelmon Modpack, Pokemon Elysium
+- **Optimisation:** Fabulously Optimized, Vanilla Perfected, Sodium Plus
+- **Other:** Create+, SkyBlock Enhanced
+
+Loader-specific names win over family names, so `Better MC [FABRIC]` maps to BMC2 rather than BMC4.
+
+Each entry stores the project's **stable Modrinth id** next to its readable slug, because Modrinth documents that slugs can change at any moment. Lookups try the id first and fall back to the slug, so a rename costs one extra request rather than the artwork.
+
+`npm run verify:modpack-slugs` resolves each entry by id, cross-checks that the slug still points at the same project, and reports drift: a stale slug or a dead id is a warning with the value to replace, while an entry that resolves by neither key — or has lost its icon — fails the run. Re-run it before a release.
+
+**Search fallback:** when an egg matches no bundled entry, the card asks Modrinth's modpack search once (cached for a day, misses for ten minutes) and uses the top result only if **every** meaningful word of the egg name appears in that title and **no other result** matches equally well. Loader words (`Fabric`, `Forge`, `NeoForge`, `Modpack`) and version numbers are ignored when comparing, and server platforms (`Paper`, `Vanilla`, `Rust`, …) are never searched at all.
+
+A partial, tied or weak match is discarded, and the card keeps its procedural tile — a wrong pack's artwork is worse than no artwork. This tier never overrides the bundled map, `modpack` or `[modpack: …]`.
+
+**Reality check:** several very popular packs — ATM9, ATM10, Vault Hunters, RLCraft, and the CurseForge editions of Better MC — are CurseForge-only (or named differently) on Modrinth, so no automatic mapping exists for them. For those, set `modpack` explicitly if the pack exists on Modrinth under another name, or use `art` / `artByEgg` with your own image.
+
+---
+
+## Player counts (Minecraft)
+
+Pterodactyl's server resources expose `current_state`, CPU, memory, disk, network and `uptime` — **never a player count**. Player numbers require querying the game server, which a browser cannot do (Minecraft uses a TCP handshake), so NuCards supports an optional third-party lookup instead.
+
+```json
+{
+  "playersProvider": "mcsrvstat",
+  "playersHosts": { "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": "mc.example.com:25565" },
+  "playersMaxAge": 300
+}
+```
+
+- `playersProvider`: `"none"` (default) or `"mcsrvstat"`. Only [mcsrvstat.us](https://mcsrvstat.us) is supported because it is the only tested provider that works without an API key.
+- `playersHosts`: optional. Without it, the host comes from `[players: mc.example.com:25565]` in the description, then from the server's allocation address.
+
+  The allocation address is only used when it is publicly routable. Loopback, link-local and RFC1918 addresses (`127.*`, `169.254.*`, `10.*`, `172.16–31.*`, `192.168.*`, plus CGNAT and IPv6 ULA) are skipped — a node's internal address must never be sent to mcsrvstat, and it could not answer anyway. On those panels, set `playersHosts` or the description tag explicitly.
+- `playersMaxAge`: seconds a reading stays usable, default `300`. mcsrvstat caches for about five minutes upstream, so a lower value only adds requests, not accuracy.
+
+**What the card does with it:** a fresh count becomes the large number (`12 / 40`, label “Players online”). If the count is stale, unavailable or the server is offline, the hero shows **uptime** instead — a stale number is never presented as live, and the hero is never blank. Offline and suspended servers make no requests at all, and non-Minecraft eggs are never queried.
+
+**Privacy:** enabling this sends the server hostname to mcsrvstat.us on each cache miss, from the viewer's browser. Leave it `"none"` if that is not acceptable.
+
+**Rust, ARK and other games:** not supported. BattleMetrics requires an API token, which would be readable by every panel user.
+
+**Manually maintained counts:** with `readPlayersTag: true`, `[players: 12/40]` in the description is used when no provider is configured. It is only as accurate as whoever updates it.
+
+### Full example
+
+```json
+{
+  "artSource": "steam",
+  "artByEgg": {
+    "minecraft": "https://cdn.example.com/banners/minecraft.png"
+  },
+  "art": {
+    "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": "https://cdn.example.com/banners/community.png"
+  }
+}
+```
+
+In that configuration Steam art is used for Rust, ARK and the other Steam titles; Minecraft servers use your uploaded banner; the one listed server uses its own image regardless of game; and anything unmatched keeps its procedural motif.
+
+---
+
+## Related settings
+
+These live in the same config and are usually set once, panel-wide:
+
+| Key | Values | Default |
+|---|---|---|
+| `tone` | `rosy`, `ebony`, `taupe`, `indigo`, `lavender` | `rosy` |
+| `background` | `wash`, `grid`, `weave`, `glow`, `none` | `wash` |
+| `density` | `comfortable`, `compact` | `comfortable` |
+| `showAddress` | `true` / `false` | `false` |
+
+`tone` and `background` are normally set through NuFrame; NuCards reads them from the `<html>` attributes NuFrame writes, and still works with its own defaults when NuFrame is not installed.
 
 ---
 

@@ -1,11 +1,13 @@
 import { definePterodactylExtension } from '@pterodactyl/sdk';
 import ServerCard from './ServerCard';
+import ModpacksScreen from './admin/ModpacksScreen';
+import { setNuCardsConfig } from './theme';
 import './styles.css';
 
 export default definePterodactylExtension({
   setup(context) {
     const extId = context?.meta?.id || 'nucards';
-    console.info(`[${extId}] NuCards initialized with server egg banners and cards`);
+    setNuCardsConfig(context?.config);
 
     if (context?.components && typeof context.components.replace === 'function') {
       context.components.replace('dashboard.serverCard', {
@@ -20,6 +22,15 @@ export default definePterodactylExtension({
     } else {
       console.warn(`[${extId}] Neither components.replace nor slots.register is available on context:`, context);
     }
+
+    if (context?.screens && typeof context.screens.register === 'function') {
+      // Static import on purpose: the entry must stay a single self-contained
+      // file. A dynamic import here makes Rollup emit a hashed sibling chunk,
+      // and the Panel only publishes ui.entry.
+      context.screens.register('modpacks', () => Promise.resolve({ default: ModpacksScreen }));
+    }
+
+    console.info(`[${extId}] NuCards v2 initialized`);
   },
 });
 

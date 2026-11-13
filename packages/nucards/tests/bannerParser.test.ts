@@ -1,6 +1,10 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import { parseServerBanner } from '../src/client/bannerParser';
-import { resolveEggPreset } from '../src/client/eggPresets';
+import {
+  resolveArtChain,
+  resolveEggIdentity,
+  setNuCardsConfig,
+} from '../src/client/theme';
 
 describe('bannerParser', () => {
   describe('parseServerBanner', () => {
@@ -42,49 +46,98 @@ describe('bannerParser', () => {
     });
   });
 
-  describe('resolveEggPreset', () => {
-    it('resolves Minecraft preset for Paper, Fabric, and Forge', () => {
-      expect(resolveEggPreset('Paper').id).toBe('minecraft');
-      expect(resolveEggPreset('Fabric').id).toBe('minecraft');
-      expect(resolveEggPreset('Forge').id).toBe('minecraft');
-      expect(resolveEggPreset('Minecraft Java').id).toBe('minecraft');
-      expect(resolveEggPreset(undefined, 'ghcr.io/pterodactyl/yolks:java_17').id).toBe('minecraft');
+  describe('resolveEggIdentity', () => {
+    it('resolves Minecraft for Paper, Fabric, Forge and java yolks', () => {
+      for (const egg of ['Paper', 'Fabric', 'Forge', 'Minecraft Java']) {
+        const identity = resolveEggIdentity(egg);
+        expect(identity.label).toBe('Minecraft');
+        expect(identity.gameKey).toBe('minecraft');
+        expect(identity.preset).toBe('grid');
+      }
+      expect(resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/yolks:java_17').gameKey).toBe('minecraft');
     });
 
-    it('resolves Rust preset', () => {
-      expect(resolveEggPreset('Rust').id).toBe('rust');
-      expect(resolveEggPreset(undefined, 'ghcr.io/pterodactyl/games:rust').id).toBe('rust');
+    it('resolves Rust', () => {
+      expect(resolveEggIdentity('Rust').label).toBe('Rust');
+      expect(resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/games:rust').gameKey).toBe('rust');
     });
 
-    it('resolves Ark preset', () => {
-      expect(resolveEggPreset('ARK: Survival Evolved').id).toBe('ark');
-      expect(resolveEggPreset('Ark Survival Ascended').id).toBe('ark');
+    it('resolves ARK', () => {
+      expect(resolveEggIdentity('ARK: Survival Evolved').gameKey).toBe('ark');
+      expect(resolveEggIdentity('Ark Survival Ascended').gameKey).toBe('ark');
     });
 
-    it('resolves Valheim preset', () => {
-      expect(resolveEggPreset('Valheim').id).toBe('valheim');
+    it('resolves Valheim and Palworld', () => {
+      expect(resolveEggIdentity('Valheim').gameKey).toBe('valheim');
+      expect(resolveEggIdentity('Palworld').gameKey).toBe('palworld');
     });
 
-    it('resolves Palworld preset', () => {
-      expect(resolveEggPreset('Palworld').id).toBe('palworld');
+    it('falls back to a neutral Server identity for non-game and unknown eggs', () => {
+      for (const egg of ['NodeJS', 'Node.js Generic', 'Python', 'UnknownCustomGame']) {
+        const identity = resolveEggIdentity(egg, 'ghcr.io/custom/image:latest');
+        expect(identity.label).toBe('Server');
+        expect(identity.glyph).toBe('server');
+        expect(identity.preset).toBe('wash');
+        expect(identity.gameKey).toBeNull();
+      }
+    });
+  });
+
+  describe('resolveArtChain', () => {
+    beforeEach(() => setNuCardsConfig({}));
+
+    it('always ends on the procedural motif so a card can never be empty', () => {
+      const identity = resolveEggIdentity('Paper');
+      const chain = resolveArtChain({
+        uuid: 'abc',
+        eggName: 'Paper',
+        descriptionUrl: null,
+        identity,
+      });
+      const last = chain[chain.length - 1];
+      expect(last.tier).toBe('motif');
+      expect(last.url.startsWith('data:image/svg+xml')).toBe(true);
     });
 
-    it('resolves Node.js and Python presets', () => {
-      expect(resolveEggPreset('NodeJS').id).toBe('nodejs');
-      expect(resolveEggPreset('Node.js Generic').id).toBe('nodejs');
-      expect(resolveEggPreset('Python').id).toBe('python');
+    it('puts an admin per-server URL ahead of everything else', () => {
+      setNuCardsConfig({ art: { abc: 'https://cdn.example.com/art.png' } });
+      const identity = resolveEggIdentity('Rust');
+      const chain = resolveArtChain({
+        uuid: 'abc',
+        eggName: 'Rust',
+        descriptionUrl: 'https://example.com/banner.jpg',
+        identity,
+      });
+      expect(chain[0]).toEqual({ url: 'https://cdn.example.com/art.png', tier: 'config' });
+      expect(chain.some((candidate) => candidate.tier === 'motif')).toBe(true);
     });
 
-    it('gracefully falls back to generic preset for unknown eggs or missing info', () => {
-      const fallback = resolveEggPreset('UnknownCustomGame', 'ghcr.io/custom/image:latest');
-      expect(fallback.id).toBe('generic');
-      expect(fallback.name).toBeDefined();
-      expect(fallback.bannerUrl).toBeDefined();
-      expect(fallback.accentColor).toBeDefined();
+    it('ignores non-https admin URLs and falls through', () => {
+      setNuCardsConfig({ art: { abc: 'http://insecure.example.com/art.png' } });
+      const identity = resolveEggIdentity('Rust');
+      const chain = resolveArtChain({ uuid: 'abc', eggName: 'Rust', descriptionUrl: null, identity });
+      expect(chain[0].tier).toBe('motif');
+    });
 
-      const emptyFallback = resolveEggPreset(undefined, undefined);
-      expect(emptyFallback.id).toBe('generic');
-      expect(emptyFallback.bannerUrl).toBeTruthy();
+    it('adds Steam candidates only when artSource is "steam"', () => {
+      const identity = resolveEggIdentity('Rust');
+      const off = resolveArtChain({ uuid: 'abc', eggName: 'Rust', descriptionUrl: null, identity });
+      expect(off.some((candidate) => candidate.tier === 'steam')).toBe(false);
+
+      setNuCardsConfig({ artSource: 'steam' });
+      const on = resolveArtChain({ uuid: 'abc', eggName: 'Rust', descriptionUrl: null, identity });
+      const steam = on.filter((candidate) => candidate.tier === 'steam');
+      expect(steam.length).toBe(2);
+      expect(steam[0].url).toContain('steamstatic.com');
+      expect(on[on.length - 1].tier).toBe('motif');
+    });
+
+    it('never offers Steam art for games without an app id', () => {
+      setNuCardsConfig({ artSource: 'steam' });
+      const identity = resolveEggIdentity('Paper');
+      const chain = resolveArtChain({ uuid: 'abc', eggName: 'Paper', descriptionUrl: null, identity });
+      expect(chain.some((candidate) => candidate.tier === 'steam')).toBe(false);
+      expect(chain[chain.length - 1].tier).toBe('motif');
     });
   });
 });
