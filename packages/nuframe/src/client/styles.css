@@ -1,27 +1,146 @@
-/* NuFrame Base Framing, Design Tokens & Glassmorphic Theme */
+/* ============================================================
+   NuFrame v2 — design tokens
+   Spec: docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md
+
+   No glass, no blur, no glow, no !important host overrides.
+   Tokens only: surfaces, ink, accent, status, radii, spacing,
+   plus the CSS-only background presets the cards share.
+   ============================================================ */
+
 :root {
-  --nf-bg-glass: rgba(18, 24, 38, 0.75);
-  --nf-glass-blur: 16px;
-  --nf-radius-sm: 6px;
-  --nf-radius-md: 10px;
-  --nf-radius-lg: 14px;
-  --nf-border-subtle: rgba(255, 255, 255, 0.08);
-  --nf-border-glow: rgba(59, 130, 246, 0.4);
-  --nf-accent: #3b82f6;
-  --nf-accent-hover: #2563eb;
-  --nf-transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+  color-scheme: dark;
+
+  --nf-font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  /* surfaces — three levels, opaque, tinted by tone */
+  --nf-surface-1: #1b181e;
+  --nf-surface-2: #221e25;
+  --nf-surface-3: #16131a;
+
+  --nf-ink: #e9e5df;
+  --nf-ink-muted: #a29b94;
+  --nf-ink-faint: #6f6a65;
+
+  /* accent — interactive only, never status */
+  --nf-accent: #92828d;
+  --nf-accent-bar: rgba(146, 130, 141, 0.65);
+
+  /* status — deliberately outside the tone system */
+  --nf-status-running: #83a888;
+  --nf-status-starting: #c2a173;
+  --nf-status-stopping: #b58585;
+  --nf-status-offline: #7b7671;
+
+  /* geometry */
+  --nf-radius-card: 16px;
+  --nf-radius-well: 12px;
+  --nf-radius-control: 10px;
+  --nf-space-card: 20px;
+  --nf-gap: 18px;
 }
 
-/* Global Typography & Smoothing */
-body {
-  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
-  letter-spacing: -0.01em;
+/* ---------- tones: surfaces + accent only ---------- */
+[data-nf-tone="rosy"] {
+  --nf-surface-1: #1b181e;
+  --nf-surface-2: #221e25;
+  --nf-surface-3: #16131a;
+  --nf-accent: #92828d;
+  --nf-accent-bar: rgba(146, 130, 141, 0.65);
 }
 
-/* Sleek Global Scrollbars */
+[data-nf-tone="ebony"] {
+  --nf-surface-1: #171a17;
+  --nf-surface-2: #1d211c;
+  --nf-surface-3: #121512;
+  --nf-accent: #93a08b;
+  --nf-accent-bar: rgba(147, 160, 139, 0.6);
+}
+
+[data-nf-tone="taupe"] {
+  --nf-surface-1: #1c1818;
+  --nf-surface-2: #241f1f;
+  --nf-surface-3: #161212;
+  --nf-accent: #a89695;
+  --nf-accent-bar: rgba(168, 150, 149, 0.6);
+}
+
+[data-nf-tone="indigo"] {
+  --nf-surface-1: #16151d;
+  --nf-surface-2: #1c1b26;
+  --nf-surface-3: #111019;
+  --nf-accent: #a79fd6;
+  --nf-accent-bar: rgba(167, 159, 214, 0.6);
+}
+
+[data-nf-tone="lavender"] {
+  --nf-surface-1: #171922;
+  --nf-surface-2: #1e2130;
+  --nf-surface-3: #11131a;
+  --nf-accent: #9aa4bb;
+  --nf-accent-bar: rgba(154, 164, 187, 0.6);
+}
+
+/* ---------- density ---------- */
+[data-nf-density="compact"] {
+  --nf-space-card: 16px;
+  --nf-gap: 14px;
+}
+
+/* ---------- shared surface helper ---------- */
+.nf-surface {
+  background: var(--nf-surface-1);
+  border-radius: var(--nf-radius-card);
+  color: var(--nf-ink);
+  font-family: var(--nf-font);
+}
+
+/* ============================================================
+   Background presets — CSS only, generated from the tone accent.
+   Applied as a ::before layer by the consuming component.
+   ============================================================ */
+.nf-bg-wash::before {
+  background-image: radial-gradient(
+    120% 90% at 12% 0%,
+    color-mix(in srgb, var(--nf-accent) 30%, transparent) 0%,
+    transparent 58%
+  );
+}
+
+.nf-bg-grid::before {
+  background-image: radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.1) 1px, transparent 0);
+  background-size: 14px 14px;
+  mask-image: linear-gradient(to bottom, #000 0%, transparent 72%);
+  -webkit-mask-image: linear-gradient(to bottom, #000 0%, transparent 72%);
+}
+
+.nf-bg-weave::before {
+  background-image: repeating-linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.055) 0 1px,
+    transparent 1px 9px
+  );
+  mask-image: linear-gradient(to bottom, #000, transparent 80%);
+  -webkit-mask-image: linear-gradient(to bottom, #000, transparent 80%);
+}
+
+.nf-bg-glow::before {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--nf-accent) 26%, transparent) 0%,
+    transparent 42%
+  );
+}
+
+.nf-bg-none::before {
+  background-image: none;
+}
+
+/* ============================================================
+   Scrollbars — retuned, no 9999px pills
+   ============================================================ */
 ::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+  width: 10px;
+  height: 10px;
 }
 
 ::-webkit-scrollbar-track {
@@ -29,72 +148,18 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 3px solid transparent;
+  background-clip: content-box;
+  border-radius: var(--nf-radius-control);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.2);
+  background-clip: content-box;
 }
 
-/* Scoped Custom Scrollbars Utility */
 .nf-scrollbar::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-
-.nf-scrollbar::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.nf-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 9999px;
-}
-
-.nf-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.25);
-}
-
-/* Glassmorphic Panel Surfaces */
-.nf-glass-panel {
-  background: var(--nf-bg-glass);
-  backdrop-filter: blur(var(--nf-glass-blur));
-  -webkit-backdrop-filter: blur(var(--nf-glass-blur));
-  border: 1px solid var(--nf-border-subtle);
-  border-radius: var(--nf-radius-lg);
-  transition: var(--nf-transition);
-}
-
-/* Global Visual Enhancements for Pterodactyl Panels */
-/* Glassmorphic surface overrides for dark theme cards and containers */
-div[class*="bg-neutral-800"],
-div[class*="bg-gray-800"],
-.bg-card {
-  background: var(--nf-bg-glass) !important;
-  backdrop-filter: blur(var(--nf-glass-blur));
-  -webkit-backdrop-filter: blur(var(--nf-glass-blur));
-  border: 1px solid var(--nf-border-subtle) !important;
-  border-radius: var(--nf-radius-lg) !important;
-  transition: var(--nf-transition);
-}
-
-/* Subtle hover lift and glow for interactive panel cards */
-div[class*="bg-neutral-800"]:hover,
-div[class*="bg-gray-800"]:hover,
-.bg-card:hover {
-  border-color: rgba(255, 255, 255, 0.14) !important;
-}
-
-/* Deep background depth enhancement */
-div[class*="bg-neutral-900"],
-div[class*="bg-gray-900"] {
-  background: rgba(11, 15, 25, 0.92) !important;
-}
-
-/* Navigation bar frosted glass treatment */
-nav, header[class*="bg-"] {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--nf-border-subtle) !important;
+  width: 8px;
+  height: 8px;
 }
