@@ -15,33 +15,38 @@ export type ArtSource = 'preset' | 'steam' | 'modrinth';
 
 export const ART_SOURCES: readonly ArtSource[] = ['preset', 'steam', 'modrinth'];
 
-/** Egg text → stable game key. Order matters: first match wins. */
+/**
+ * Egg, image, tag and startup text → stable game key. Order matters: first
+ * match wins. Minecraft is last because `yolks:java` is a generic Java image:
+ * a SteamCMD server whose image is Java-based must not be swallowed by it when
+ * its tag or invocation names the actual game.
+ */
 const GAME_PATTERNS: ReadonlyArray<{ key: string; match: RegExp }> = [
-  // java yolks / games:minecraft cover vanilla eggs with generic names, as the
-  // previous resolver did — dropping them silently lost Minecraft identity.
+  { key: 'rust', match: /\brust\b|rustdedicated|rust-linux|rust-staging/i },
+  { key: 'ark', match: /\bark\b|survival evolved|shootergameserver/i },
+  { key: 'valheim', match: /valheim/i },
+  { key: 'palworld', match: /palworld|palserver/i },
+  { key: '7dtd', match: /7 days to die|7dtd|sdtd|7daystodie/i },
+  { key: 'terraria', match: /terraria|tmodloader|terrariaserver/i },
+  { key: 'gmod', match: /garry'?s mod|gmod|garrysmod/i },
+  { key: 'zomboid', match: /zomboid|projectzomboid/i },
+  { key: 'dayz', match: /\bdayz\b|dayzserver/i },
+  { key: 'satisfactory', match: /satisfactory|factoryserver/i },
+  { key: 'squad', match: /\bsquad\b|squadgameserver/i },
+  { key: 'cs2', match: /counter[- ]strike|cs2|csgo/i },
+  { key: 'conan', match: /conan exiles|conansandbox/i },
+  { key: 'forest', match: /the forest|sons of the forest|theforest/i },
+  { key: 'vrising', match: /v rising|vrising/i },
+  // Java yolks / games:minecraft cover vanilla eggs with generic names. Keep
+  // this last so a more specific SteamCMD game wins on a shared Java image.
   {
     key: 'minecraft',
-    match: /paper|spigot|bukkit|purpur|fabric|forge|quilt|neoforge|bungee|velocity|minecraft|yolks:java|games:minecraft/i,
+    match: /paper|spigot|bukkit|purpur|fabric|forge|quilt|neoforge|bungee|velocity|minecraft|vanilla|yolks:java|games:minecraft/i,
   },
-  { key: 'rust', match: /\brust\b|rust-linux|rust-staging/i },
-  { key: 'ark', match: /\bark\b|survival evolved/i },
-  { key: 'valheim', match: /valheim/i },
-  { key: 'palworld', match: /palworld/i },
-  { key: '7dtd', match: /7 days to die|7dtd|sdtd/i },
-  { key: 'terraria', match: /terraria|tmodloader/i },
-  { key: 'gmod', match: /garry'?s mod|gmod/i },
-  { key: 'zomboid', match: /zomboid/i },
-  { key: 'dayz', match: /\bdayz\b/i },
-  { key: 'satisfactory', match: /satisfactory/i },
-  { key: 'squad', match: /\bsquad\b/i },
-  { key: 'cs2', match: /counter[- ]strike|cs2|csgo/i },
-  { key: 'conan', match: /conan exiles/i },
-  { key: 'forest', match: /the forest|sons of the forest/i },
-  { key: 'vrising', match: /v rising|vrising/i },
 ];
 
-export function matchGameKey(eggName?: string, dockerImage?: string): string | null {
-  const haystack = `${eggName ?? ''} ${dockerImage ?? ''}`;
+export function matchGameKey(eggName?: string, dockerImage?: string, extra?: string): string | null {
+  const haystack = [eggName, dockerImage, extra].filter(Boolean).join(' ');
   if (!haystack.trim()) return null;
   for (const pattern of GAME_PATTERNS) {
     if (pattern.match.test(haystack)) return pattern.key;

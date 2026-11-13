@@ -72,6 +72,22 @@ describe('bannerParser', () => {
       expect(resolveEggIdentity('Palworld').gameKey).toBe('palworld');
     });
 
+    it('uses egg tags and the startup invocation when the list API has no egg name', () => {
+      const steamImage = 'ghcr.io/parkervcp/steamcmd:debian';
+      expect(resolveEggIdentity(undefined, steamImage, ['rust']).gameKey).toBe('rust');
+      expect(resolveEggIdentity(undefined, steamImage, [], 'RustDedicated -batchmode').gameKey).toBe(
+        'rust'
+      );
+      expect(resolveEggIdentity(undefined, steamImage, [], './valheim_server.x86_64').gameKey).toBe(
+        'valheim'
+      );
+      expect(resolveEggIdentity(undefined, steamImage).gameKey).toBeNull();
+      // A shared Java image must not swallow a specific SteamCMD game.
+      expect(
+        resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/yolks:java_17', [], 'RustDedicated').gameKey
+      ).toBe('rust');
+    });
+
     it('falls back to a neutral Server identity for non-game and unknown eggs', () => {
       for (const egg of ['NodeJS', 'Node.js Generic', 'Python', 'UnknownCustomGame']) {
         const identity = resolveEggIdentity(egg, 'ghcr.io/custom/image:latest');

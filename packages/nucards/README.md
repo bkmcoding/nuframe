@@ -2,7 +2,7 @@
 
 > Enhanced server card replacements with game artwork, a status chip and live resource telemetry for **Pterodactyl 2.0**.
 
-NuCards replaces the default Pterodactyl 2.0 server dashboard card component (`dashboard.serverCard`) with a calmer layout: one hero figure (players online), an inset telemetry well, a status chip, and artwork that adapts to the game behind the server.
+NuCards replaces the default Pterodactyl 2.0 server dashboard card and list views (`dashboard.serverCard`, `dashboard.serverList`) with a responsive card grid: one hero figure (players online), an inset telemetry well, a status chip, and artwork that adapts to the game behind the server. Cards sit several to a row on wide screens and collapse to one column on mobile.
 
 Part of the **NuPanel Modular Extension Suite**.
 
@@ -12,7 +12,8 @@ Part of the **NuPanel Modular Extension Suite**.
 
 - **Game artwork**: Steam key art for supported titles (opt-in), procedural motifs for everything else, and per-server or per-game custom image URLs.
 - **Custom description banners**: server owners can set their own card background with a `[banner: https://...]` tag in the server description — no migrations, no backend.
-- **Telemetry at a glance**: status chip (running, starting, stopping, offline), players online, and CPU / memory / disk with a single meter under memory.
+- **Telemetry at a glance**: status chip (running, starting, stopping, offline, loading or the exact unavailable reason), players online, and CPU / memory / disk with a single meter under memory.
+- **Responsive grid**: cards use an intrinsic 320px minimum, so a wide dashboard shows several per row and a phone shows one; hover is a gentle lift with a border highlight and reduced-motion support.
 - **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
 - **Standalone fallbacks**: fully operational whether installed independently or alongside `NuFrame`.
 - **Admin artwork page**: **Admin → NuCards** searches Modrinth and attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs.
@@ -22,7 +23,7 @@ Part of the **NuPanel Modular Extension Suite**.
 ## Extension Manifest
 
 - **ID**: `nucards`
-- **Type**: Component Replacement (`dashboard.serverCard`)
+- **Type**: View overrides (`dashboard.serverCard`, `dashboard.serverList`) with a component-replacement fallback for older betas
 - **Scoped Prefix**: `ncd`
 - **Entry**: `dist/client.js`
 - **Backend**: `NuCards\NuCardsProvider` (`server/`), PHP 8.3+
@@ -103,7 +104,7 @@ Maps a game key to an image URL, applied to every server whose egg matches. Usef
 
 Valid game keys: `minecraft`, `rust`, `ark`, `valheim`, `palworld`, `7dtd`, `terraria`, `gmod`, `zomboid`, `dayz`, `satisfactory`, `squad`, `cs2`, `conan`, `forest`, `vrising`.
 
-Per-server `art` always wins over `artByEgg`. Both are matched case-insensitively against the egg name and Docker image, so a `Paper` egg resolves to `minecraft`.
+Per-server `art` always wins over `artByEgg`. Both are matched case-insensitively against the egg name, Docker image, egg tags and startup invocation, so a `Paper` egg resolves to `minecraft` and SteamCMD games work without an egg name being exposed by the list API.
 
 ### `modpack` — Modrinth modpack art
 

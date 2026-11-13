@@ -45,24 +45,35 @@
 .ncd-card {
   --ncd-st: var(--ncd-status-running);
   position: relative;
-  display: grid;
+  display: flex;
+  flex-direction: column;
   gap: var(--ncd-gap);
   min-width: 0;
+  height: 100%;
   padding: var(--ncd-space);
   background: var(--ncd-surface-1);
   border-radius: var(--ncd-radius-card);
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.03),
     0 12px 28px rgba(0, 0, 0, 0.32);
   color: var(--ncd-ink);
   font-family: var(--ncd-font);
   font-size: 14px;
   line-height: 1.45;
-  transition: background-color 140ms ease;
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease,
+    transform 180ms ease;
 }
 
 .ncd-card:hover {
   background: var(--ncd-surface-2);
+  transform: translateY(-2px);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.07),
+    inset 0 0 0 1px color-mix(in srgb, var(--ncd-accent) 28%, transparent),
+    0 18px 38px rgba(0, 0, 0, 0.4);
 }
 
 .ncd-card[data-state="starting"] { --ncd-st: var(--ncd-status-starting); }
@@ -338,6 +349,7 @@
 /* ---------- footer ---------- */
 .ncd-foot {
   display: flex;
+  margin-top: auto;
 }
 
 .ncd-btn {
@@ -359,10 +371,140 @@
   z-index: 2;
 }
 
+@media (hover: none) {
+  .ncd-card:hover {
+    transform: none;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ncd-card {
-    transition-duration: 0.01ms;
+    transition: none;
   }
+
+  .ncd-card:hover {
+    transform: none;
+  }
+}
+
+/* ============================================================
+   Dashboard server grid
+   Replaces the stock full-width server list so cards sit in rows.
+   ============================================================ */
+.ncd-list {
+  display: grid;
+  gap: 18px;
+  min-width: 0;
+  color: var(--ncd-ink);
+}
+
+.ncd-list-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 18px;
+}
+
+.ncd-list-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ncd-list-meta {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--ncd-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ncd-list-scope,
+.ncd-pager-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ncd-radius-control);
+  background: color-mix(in srgb, var(--ncd-ink) 8%, transparent);
+  color: var(--ncd-ink);
+  font: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.ncd-list-scope:hover,
+.ncd-pager-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--ncd-ink) 14%, transparent);
+}
+
+.ncd-list-scope:focus-visible,
+.ncd-pager-btn:focus-visible {
+  outline: 2px solid var(--ncd-accent);
+  outline-offset: 2px;
+}
+
+.ncd-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: 16px;
+  align-items: stretch;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ncd-grid > li {
+  display: flex;
+  min-width: 0;
+}
+
+.ncd-grid-link {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  border-radius: var(--ncd-radius-card);
+  color: inherit;
+  text-decoration: none;
+}
+
+.ncd-grid-link:focus-visible {
+  outline: 2px solid var(--ncd-accent);
+  outline-offset: 3px;
+}
+
+.ncd-grid-link > .ncd-card {
+  width: 100%;
+}
+
+.ncd-list-empty {
+  margin: 0;
+  padding: 28px 20px;
+  border-radius: var(--ncd-radius-card);
+  background: var(--ncd-surface-1);
+  color: var(--ncd-ink-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ncd-pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.ncd-pager-state {
+  font-size: 12px;
+  color: var(--ncd-ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ncd-pager-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 /* ============================================================

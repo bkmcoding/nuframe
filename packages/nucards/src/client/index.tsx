@@ -1,5 +1,6 @@
 import { definePterodactylExtension } from '@pterodactyl/sdk';
 import ServerCard from './ServerCard';
+import ServerList from './ServerList';
 import ModpacksScreen from './admin/ModpacksScreen';
 import { setNuCardsConfig } from './theme';
 import './styles.css';
@@ -13,6 +14,7 @@ export default definePterodactylExtension({
     // components.replace. Both are declared in extension.json.
     if (context?.views && typeof context.views.override === 'function') {
       context.views.override('dashboard.serverCard', ServerCard);
+      context.views.override('dashboard.serverList', ServerList);
     } else if (context?.components && typeof context.components.replace === 'function') {
       context.components.replace('dashboard.serverCard', {
         load: () => Promise.resolve({ default: ServerCard }),

@@ -30,7 +30,9 @@ describe('normalizeCardModel', () => {
       {
         attributes: {
           node: 'Node 1',
-          container: { image: 'ghcr.io/pterodactyl/yolks:java_21' },
+          docker_image: 'ghcr.io/pterodactyl/yolks:java_21',
+          egg_tags: ['minecraft'],
+          invocation: 'java -jar server.jar',
           relationships: { egg: { attributes: { name: 'Paper' } } },
         },
       }
@@ -41,6 +43,8 @@ describe('normalizeCardModel', () => {
     expect(card.current_state).toBe('running');
     expect(card.description).toBe('Vanilla+');
     expect(card.eggName).toBe('Paper');
+    expect(card.eggTags).toEqual(['minecraft']);
+    expect(card.invocation).toBe('java -jar server.jar');
     expect(card.node).toBe('Node 1');
     expect(card.dockerImage).toContain('java_21');
     expect(card.ip).toBe('203.0.113.7');
@@ -63,7 +67,20 @@ describe('normalizeCardModel', () => {
     });
 
     expect(card.status).toBe('suspended');
+    expect(card.statusLabel).toBe('Suspended');
     expect(card.is_suspended).toBe(true);
+    expect(card.stats).toBeUndefined();
+  });
+
+  it('labels a non-power unavailable reason instead of showing Unknown', () => {
+    const card = normalizeCardModel({
+      identifier: 'a1b2c3d4',
+      uuid: 'a1b2c3d4-0000-4000-8000-000000000001',
+      name: 'Maintenance',
+      state: { kind: 'unavailable', reason: 'maintenance' },
+    });
+
+    expect(card.statusLabel).toBe('Maintenance');
     expect(card.stats).toBeUndefined();
   });
 

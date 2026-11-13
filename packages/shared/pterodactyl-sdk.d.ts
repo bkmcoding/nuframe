@@ -105,6 +105,43 @@ declare module '@pterodactyl/sdk' {
     ) => void;
   }
 
+  export interface ServerListItem {
+    uuid: string;
+    identifier: string;
+    name: string;
+    [key: string]: any;
+    server: { attributes: Record<string, any> };
+  }
+
+  export interface ServerListModel {
+    servers: ServerListItem[];
+    loading: boolean;
+    pagination: {
+      total: number;
+      count: number;
+      perPage: number;
+      currentPage: number;
+      totalPages: number;
+    } | null;
+    totals?: { servers: number; runningOnPage: number; offlineOnPage: number };
+    scope: 'mine' | 'others';
+    canViewOthers: boolean;
+    canCreateServers: boolean;
+    actions: {
+      setPage: (page: number) => void;
+      setScope: (scope: 'mine' | 'others') => void;
+    };
+  }
+
+  export interface PanelLinkProps {
+    destination: { to: string; params?: Record<string, string> };
+    className?: string;
+    'aria-label'?: string;
+    children?: React.ReactNode;
+  }
+
+  export function PanelLink(props: PanelLinkProps): React.ReactElement;
+
   export interface ExtensionSetupContext {
     meta: ExtensionMeta;
     config: ExtensionConfig;

@@ -257,8 +257,15 @@ const FALLBACK_IDENTITY: Omit<EggIdentity, 'gameKey'> = {
   glyph: 'server',
 };
 
-export function resolveEggIdentity(eggName?: string, dockerImage?: string): EggIdentity {
-  const gameKey = matchGameKey(eggName, dockerImage);
+export function resolveEggIdentity(
+  eggName?: string,
+  dockerImage?: string,
+  eggTags?: readonly string[] | string,
+  invocation?: string
+): EggIdentity {
+  const tags = Array.isArray(eggTags) ? eggTags.join(' ') : eggTags;
+  const extra = [tags, invocation].filter(Boolean).join(' ');
+  const gameKey = matchGameKey(eggName, dockerImage, extra);
   const identity = (gameKey && IDENTITY_BY_GAME[gameKey]) || FALLBACK_IDENTITY;
   return { ...identity, gameKey };
 }

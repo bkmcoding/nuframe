@@ -47,6 +47,7 @@ function normalizeState(model: Model): ServerState {
   if (model.is_suspended === true || model.isSuspended === true) return 'suspended';
 
   const raw = String(model.status ?? model.current_state ?? model.state ?? 'offline').toLowerCase();
+  if (raw === 'stopped') return 'offline';
   if (raw === 'running' || raw === 'starting' || raw === 'stopping' || raw === 'offline') return raw;
   return 'unknown';
 }
@@ -93,17 +94,28 @@ function CardBody({ model }: { model: Model }) {
   const state = normalizeState(model);
   const isOffline = state === 'offline' || state === 'suspended';
   const description = typeof model.description === 'string' ? model.description : '';
+  const attributes = model.attributes ?? {};
+  const stateLabel =
+    (typeof model.statusLabel === 'string' && model.statusLabel) ||
+    (state === 'unknown' ? 'Unavailable' : STATE_LABELS[state]);
 
   /* ---------- identity ---------- */
   const eggName =
-    model.egg?.name ||
+    (typeof model.egg === 'string' ? model.egg : model.egg?.name) ||
     model.eggName ||
     model.relationships?.egg?.attributes?.name ||
+    attributes.egg_name ||
     '';
-  const dockerImage = model.dockerImage || model.docker_image || model.image;
-  const identity = resolveEggIdentity(eggName, dockerImage);
+  const dockerImage =
+    model.dockerImage || model.docker_image || model.image || attributes.docker_image;
+  const identity = resolveEggIdentity(
+    eggName,
+    dockerImage,
+    model.eggTags ?? attributes.egg_tags,
+    [model.invocation ?? attributes.invocation, name].filter(Boolean).join(' ')
+  );
   const Glyph = GLYPHS[identity.glyph];
-  const node = model.node || '';
+  const node = model.node || attributes.node || '';
   const eyebrow = [identity.label, node].filter(Boolean).join(' · ');
 
   /* ---------- modpack art (opt-in, one request per project per day) ---------- */
@@ -214,11 +226,17 @@ function CardBody({ model }: { model: Model }) {
     uptimeMs: model.stats?.uptime ?? model.resources?.uptime ?? null,
     maxAgeMs: playersSettings.maxAgeMs,
   });
+  const unavailable =
+    hero.source === 'state' && (typeof model.statusLabel === 'string' || state === 'unknown');
+  const heroLabel = unavailable ? stateLabel : hero.label;
+  const heroValue = unavailable ? '—' : hero.value;
 
   /* ---------- load ---------- */
-  const cpu = isOffline
-    ? null
-    : clampPercent(model.stats?.cpu ?? model.resources?.cpu_absolute ?? model.cpu ?? 0);
+  const hasStats = model.stats != null || model.resources != null;
+  const cpu =
+    isOffline || !hasStats
+      ? null
+      : clampPercent(model.stats?.cpu ?? model.resources?.cpu_absolute ?? model.cpu ?? 0);
 
   const memoryBytes: number | undefined =
     model.stats?.memory ?? model.resources?.memory_bytes ?? model.memory;
@@ -233,7 +251,8 @@ function CardBody({ model }: { model: Model }) {
 
   const memoryAtLimit = memoryPct !== null && memoryPct >= 90;
 
-  const primaryLabel = isOffline ? 'Offline' : 'Open console';
+  const primaryLabel =
+    state === 'suspended' ? 'Suspended' : isOffline ? 'Offline' : 'Open console';
 
   const tintStyle = modpack?.color
     ? ({ '--ncd-modpack': modpack.color } as React.CSSProperties)
@@ -293,15 +312,15 @@ function CardBody({ model }: { model: Model }) {
         <div className="ncd-head-right">
           <span className="ncd-chip">
             <i aria-hidden="true" />
-            {STATE_LABELS[state]}
+            {stateLabel}
           </span>
         </div>
       </header>
 
       <div className="ncd-hero">
-        <span className="ncd-k">{hero.label}</span>
+        <span className="ncd-k">{heroLabel}</span>
         <span className="ncd-hero-v">
-          {hero.value}
+          {heroValue}
           {hero.suffix ? <small>{hero.suffix}</small> : null}
         </span>
       </div>
