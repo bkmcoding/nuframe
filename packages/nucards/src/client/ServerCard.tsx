@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Boxes, Flame, Gamepad2, Leaf, MoreHorizontal, Server, Sparkles } from 'lucide-react';
-import type { ReplacementModels, ReplacementProps } from '@pterodactyl/sdk';
+import { Boxes, Flame, Gamepad2, Leaf, Server, Sparkles } from 'lucide-react';
+import { normalizeCardModel, type CardModel, type ServerInput } from './cardModel';
 import { parseServerBanner } from './bannerParser';
 import { resolveHero, type PlayerReading, type ServerState } from './hero';
 import { fetchPlayerCount, type PlayerCount } from './providers/mcsrvstat';
@@ -19,7 +19,7 @@ import {
   type GlyphKey,
 } from './theme';
 
-type Model = ReplacementModels['dashboard.serverCard'];
+type Model = CardModel;
 
 /** One glyph role only: the card identity tile. Never per metric. */
 const GLYPHS: Record<
@@ -68,11 +68,19 @@ function pctOf(used?: number, limit?: number): number | null {
   return clampPercent((used / limit) * 100);
 }
 
-export default function ServerCard({ model, Default }: ReplacementProps<'dashboard.serverCard'>) {
+export default function ServerCard({
+  model,
+  server,
+  Default,
+}: {
+  model?: Model;
+  server?: ServerInput;
+  Default?: React.ComponentType<{ className?: string }>;
+}) {
   if (!model) {
     return Default ? <Default /> : null;
   }
-  return <CardBody model={model} />;
+  return <CardBody model={normalizeCardModel(model, server)} />;
 }
 
 function CardBody({ model }: { model: Model }) {
@@ -225,8 +233,7 @@ function CardBody({ model }: { model: Model }) {
 
   const memoryAtLimit = memoryPct !== null && memoryPct >= 90;
 
-  const primaryLabel = isOffline ? 'Start server' : 'Open console';
-  const primaryHref = `/server/${uuid}${isOffline ? '' : '/console'}`;
+  const primaryLabel = isOffline ? 'Offline' : 'Open console';
 
   const tintStyle = modpack?.color
     ? ({ '--ncd-modpack': modpack.color } as React.CSSProperties)
@@ -279,11 +286,7 @@ function CardBody({ model }: { model: Model }) {
           )}
           <div className="ncd-ident-text">
             <span className="ncd-eyebrow">{eyebrow}</span>
-            <h3 className="ncd-title">
-              <a className="ncd-title-link" href={`/server/${uuid}`}>
-                {name}
-              </a>
-            </h3>
+            <h3 className="ncd-title">{name}</h3>
           </div>
         </div>
 
@@ -292,18 +295,6 @@ function CardBody({ model }: { model: Model }) {
             <i aria-hidden="true" />
             {STATE_LABELS[state]}
           </span>
-
-          <details className="ncd-menu">
-            <summary className="ncd-kebab" aria-label={`More actions for ${name}`}>
-              <MoreHorizontal size={16} strokeWidth={1.75} aria-hidden={true} />
-            </summary>
-            <div className="ncd-menu-panel">
-              <a href={`/server/${uuid}`}>Overview</a>
-              <a href={`/server/${uuid}/console`}>Console</a>
-              <a href={`/server/${uuid}/files`}>Files</a>
-              <a href={`/server/${uuid}/settings`}>Settings</a>
-            </div>
-          </details>
         </div>
       </header>
 
@@ -349,9 +340,7 @@ function CardBody({ model }: { model: Model }) {
       )}
 
       <div className="ncd-foot">
-        <a className="ncd-btn" href={primaryHref}>
-          {primaryLabel}
-        </a>
+        <span className="ncd-btn">{primaryLabel}</span>
       </div>
     </article>
   );

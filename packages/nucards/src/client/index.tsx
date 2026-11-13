@@ -9,18 +9,16 @@ export default definePterodactylExtension({
     const extId = context?.meta?.id || 'nucards';
     setNuCardsConfig(context?.config);
 
-    if (context?.components && typeof context.components.replace === 'function') {
+    // Current Panels expose views.override; older betas expose
+    // components.replace. Both are declared in extension.json.
+    if (context?.views && typeof context.views.override === 'function') {
+      context.views.override('dashboard.serverCard', ServerCard);
+    } else if (context?.components && typeof context.components.replace === 'function') {
       context.components.replace('dashboard.serverCard', {
         load: () => Promise.resolve({ default: ServerCard }),
       });
-    } else if (context?.slots && typeof context.slots.register === 'function') {
-      try {
-        context.slots.register('dashboard.serverCard', ServerCard);
-      } catch (err) {
-        console.warn(`[${extId}] Could not register slot:`, err);
-      }
     } else {
-      console.warn(`[${extId}] Neither components.replace nor slots.register is available on context:`, context);
+      console.warn(`[${extId}] This Panel exposes neither views.override nor components.replace.`);
     }
 
     if (context?.screens && typeof context.screens.register === 'function') {

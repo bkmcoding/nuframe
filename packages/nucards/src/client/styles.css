@@ -218,24 +218,6 @@
   text-overflow: ellipsis;
 }
 
-.ncd-title-link {
-  color: inherit;
-  text-decoration: none;
-}
-
-/* whole-card click target without wrapping interactive elements in <a> */
-.ncd-title-link::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  border-radius: inherit;
-}
-
-.ncd-title-link:focus-visible {
-  outline: 2px solid var(--ncd-accent);
-  outline-offset: 3px;
-}
 
 .ncd-head-right {
   display: flex;
@@ -265,74 +247,7 @@
   background: currentColor;
 }
 
-/* ---------- overflow menu ---------- */
-.ncd-menu {
-  position: relative;
-}
-
-.ncd-kebab {
-  width: 28px;
-  height: 28px;
-  display: grid;
-  place-items: center;
-  border-radius: 8px;
-  color: var(--ncd-ink-faint);
-  cursor: pointer;
-  list-style: none;
-  transition: background-color 120ms ease, color 120ms ease;
-}
-
-.ncd-kebab::-webkit-details-marker {
-  display: none;
-}
-
-.ncd-kebab:hover {
-  background: color-mix(in srgb, var(--ncd-ink) 7%, transparent);
-  color: var(--ncd-ink);
-}
-
-.ncd-kebab:focus-visible {
-  outline: 2px solid var(--ncd-accent);
-  outline-offset: 1px;
-}
-
-.ncd-menu-panel {
-  position: absolute;
-  top: 32px;
-  right: 0;
-  z-index: 5;
-  min-width: 148px;
-  padding: 6px;
-  display: grid;
-  background: var(--ncd-surface-2);
-  border-radius: var(--ncd-radius-well);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.45);
-}
-
-.ncd-menu-panel a {
-  padding: 7px 9px;
-  border-radius: 8px;
-  font-size: 12.5px;
-  color: var(--ncd-ink-muted);
-  text-decoration: none;
-}
-
-.ncd-menu-panel a:hover,
-.ncd-menu-panel a:focus-visible {
-  background: color-mix(in srgb, var(--ncd-ink) 8%, transparent);
-  color: var(--ncd-ink);
-}
-
 /* ---------- hero ---------- */
-.ncd-desc {
-  margin: -8px 0 0;
-  font-size: 12.5px;
-  color: var(--ncd-ink-muted);
-  display: -webkit-box;
-  -webkit-line-clamp: 1;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 
 .ncd-hero {
   display: grid;
@@ -442,22 +357,10 @@
   text-decoration: none;
   position: relative;
   z-index: 2;
-  transition: background-color 120ms ease;
-}
-
-.ncd-btn:hover {
-  background: color-mix(in srgb, var(--ncd-accent) 26%, transparent);
-}
-
-.ncd-btn:focus-visible {
-  outline: 2px solid var(--ncd-accent);
-  outline-offset: 2px;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .ncd-card,
-  .ncd-btn,
-  .ncd-kebab {
+  .ncd-card {
     transition-duration: 0.01ms;
   }
 }

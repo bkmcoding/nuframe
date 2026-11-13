@@ -98,12 +98,20 @@ declare module '@pterodactyl/sdk' {
     register: (table: string, definition: { id: string; label: string; component: React.ComponentType<any> }) => void;
   }
 
+  export interface ExtensionViews {
+    override: (
+      name: string,
+      layer: React.ComponentType<any> | { load: () => Promise<{ default: React.ComponentType<any> }> }
+    ) => void;
+  }
+
   export interface ExtensionSetupContext {
     meta: ExtensionMeta;
     config: ExtensionConfig;
     slots: ExtensionSlots;
     screens: ExtensionScreens;
-    components: ExtensionComponents;
+    components?: ExtensionComponents;
+    views?: ExtensionViews;
     columns: ExtensionColumns;
   }
 

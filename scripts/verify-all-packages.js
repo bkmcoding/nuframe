@@ -155,29 +155,48 @@ export function verifyPackageBackend(pkgName, pkgDir, extJson, bundlePath) {
     }
   }
 
+  const distDir = path.join(pkgDir, 'dist');
+  const jsFiles = fs.existsSync(distDir) ? walkFiles(distDir).filter((file) => file.endsWith('.js')) : [];
+  const bundle = jsFiles.map((file) => fs.readFileSync(file, 'utf-8')).join('\n');
+
   // Every screen declared in the manifest must have a matching register() call
   // somewhere in the built JavaScript.
   const screens = extJson.ui?.screens ?? [];
   if (!Array.isArray(screens)) {
     throw new Error(`ui.screens in ${pkgName}/extension.json must be an array`);
   }
-  if (screens.length > 0) {
-    const distDir = path.join(pkgDir, 'dist');
-    const jsFiles = fs.existsSync(distDir) ? walkFiles(distDir).filter((file) => file.endsWith('.js')) : [];
-    const bundle = jsFiles.map((file) => fs.readFileSync(file, 'utf-8')).join('\n');
-
-    for (const screen of screens) {
-      const id = screen?.id;
-      if (typeof id !== 'string' || id.length === 0) {
-        throw new Error(`A screen in ${pkgName}/extension.json has no id`);
-      }
-      const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (!new RegExp(`register\\(\\s*["']${escaped}["']`).test(bundle)) {
-        throw new Error(
-          `screen "${id}" is declared in ${pkgName}/extension.json but screens.register("${id}", …) is missing from dist/`
-        );
-      }
+  for (const screen of screens) {
+    const id = screen?.id;
+    if (typeof id !== 'string' || id.length === 0) {
+      throw new Error(`A screen in ${pkgName}/extension.json has no id`);
     }
+    const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`register\\(\\s*["']${escaped}["']`).test(bundle)) {
+      throw new Error(
+        `screen "${id}" is declared in ${pkgName}/extension.json but screens.register("${id}", …) is missing from dist/`
+      );
+    }
+  }
+
+  // A declared view must be registered during setup, and its extracted entry
+  // stylesheet must be loaded by the entry (the Panel does not fetch it).
+  const views = extJson.ui?.views ?? [];
+  if (!Array.isArray(views)) {
+    throw new Error(`ui.views in ${pkgName}/extension.json must be an array`);
+  }
+  for (const view of views) {
+    if (typeof view !== 'string' || view.length === 0) {
+      throw new Error(`A view in ${pkgName}/extension.json is not a name`);
+    }
+    const escaped = view.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (!new RegExp(`override\\(\\s*["']${escaped}["']`).test(bundle)) {
+      throw new Error(
+        `view "${view}" is declared in ${pkgName}/extension.json but views.override("${view}", …) is missing from dist/`
+      );
+    }
+  }
+  if (views.length > 0 && fs.existsSync(path.join(distDir, 'client.css')) && !bundle.includes('client.css')) {
+    throw new Error(`${pkgName}/dist/client.js does not load its extracted client.css`);
   }
 
   if (phpFiles.size > 0) {

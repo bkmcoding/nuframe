@@ -2,7 +2,7 @@
   "$schema": "https://pterodactyl.io/schema/extension.json",
   "id": "nucards",
   "name": "NuCards",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Server card replacements with custom egg banners and glowing telemetry indicators for Pterodactyl 2.0",
   "author": "bkmcoding",
   "license": "MIT",
@@ -21,6 +21,9 @@
     "mode": "native",
     "prefix": "ncd",
     "components": [
+      "dashboard.serverCard"
+    ],
+    "views": [
       "dashboard.serverCard"
     ],
     "screens": [
