@@ -12,8 +12,14 @@
     "package": "npm run build && cp dist/client.css dist/nuconsole.css && zip -r nuconsole.pteroext extension.json dist README.md package.json -x \"*.DS_Store*\""
   },
   "peerDependencies": {
+    "@pterodactyl/sdk": ">=2.0.0-beta.5 <3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@pterodactyl/sdk": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
