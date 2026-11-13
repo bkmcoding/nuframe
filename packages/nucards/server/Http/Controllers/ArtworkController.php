@@ -40,8 +40,9 @@ class ArtworkController extends Controller
             ->limit(self::MAX_SERVERS)
             ->get(['uuid', 'name', 'egg_id']);
 
-        $modpacks = $this->map($settings->get('modpack', []));
-        $art = $this->map($settings->get('art', []));
+        $values = $settings->all();
+        $modpacks = $this->map($values['modpack'] ?? '{}');
+        $art = $this->map($values['art'] ?? '{}');
 
         return new JsonResponse([
             'data' => $servers->map(static fn (Server $server): array => [
@@ -57,8 +58,8 @@ class ArtworkController extends Controller
     public function update(Request $request, Server $server): JsonResponse
     {
         $data = $request->validate([
-            'modpack' => ['sometimes', 'nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/'],
-            'art' => ['sometimes', 'nullable', 'string', 'max:2048', 'regex:#^https://[^\s]+$#i'],
+            'modpack' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_dash:ascii'],
+            'art' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:https'],
         ]);
 
         $settings = $this->settings();
@@ -71,11 +72,8 @@ class ArtworkController extends Controller
             $this->writeEntry($settings, 'art', $server->uuid, $data['art']);
         }
 
-        return new JsonResponse([
-            'uuid' => $server->uuid,
-            'modpack' => $this->map($settings->get('modpack', []))[$server->uuid] ?? null,
-            'art' => $this->map($settings->get('art', []))[$server->uuid] ?? null,
-        ]);
+        // Echo exactly the fields that changed; the page patches its own row.
+        return new JsonResponse(['uuid' => $server->uuid, ...$data]);
     }
 
     public function updatePreferences(Request $request): JsonResponse
@@ -101,9 +99,6 @@ class ArtworkController extends Controller
     {
         if (is_string($value)) {
             $value = json_decode($value, true);
-        }
-        if ($value instanceof \stdClass) {
-            $value = (array) $value;
         }
 
         return is_array($value) && ! array_is_list($value) ? $value : [];

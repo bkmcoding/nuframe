@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Search, X } from 'lucide-react';
-import { http, toast } from '@pterodactyl/sdk';
+import { http, httpErrorToHuman, toast } from '@pterodactyl/sdk';
 import { resolveArtSources } from '../theme';
 import {
   isHttpsImageUrl,
@@ -15,20 +15,6 @@ import {
 } from './modpacks';
 
 const API = '/api/admin/extensions/nucards';
-
-function notify(kind: 'success' | 'error', message: string): void {
-  try {
-    if (typeof toast?.[kind] === 'function') toast[kind](message);
-  } catch {
-    /* the page still works without the SDK's toaster */
-  }
-}
-
-function describeError(error: unknown): string {
-  const response = (error as { response?: { data?: { errors?: Array<{ detail?: string }> } } })?.response;
-  const first = response?.data?.errors?.[0]?.detail;
-  return typeof first === 'string' ? first : 'The Panel did not accept that change.';
-}
 
 /**
  * Admin → NuCards.
@@ -91,14 +77,14 @@ export default function ModpacksScreen() {
     patch: { modpack?: string | null; art?: string | null }
   ): Promise<boolean> => {
     try {
-      const { data } = await http.put<{ modpack: string | null; art: string | null }>(
+      const { data } = await http.put<Partial<Pick<AdminServer, 'modpack' | 'art'>>>(
         `${API}/servers/${server.uuid}`,
         patch
       );
-      patchRow(server.uuid, { modpack: data.modpack, art: data.art });
+      patchRow(server.uuid, data);
       return true;
-    } catch (cause) {
-      notify('error', describeError(cause));
+    } catch (error) {
+      toast.error(httpErrorToHuman(error));
       return false;
     }
   };
@@ -106,7 +92,7 @@ export default function ModpacksScreen() {
   const clearField = async (server: AdminServer, field: 'modpack' | 'art') => {
     const patch = field === 'modpack' ? { modpack: null } : { art: null };
     if (await save(server, patch)) {
-      notify('success', field === 'modpack' ? 'Modpack cleared.' : 'Background cleared.');
+      toast.success(field === 'modpack' ? 'Modpack cleared.' : 'Background cleared.');
     }
   };
 
@@ -115,9 +101,9 @@ export default function ModpacksScreen() {
     try {
       await http.put(`${API}/preferences`, { artSource: withModrinth(resolveArtSources()) });
       setModrinthOn(true);
-      notify('success', 'Modrinth artwork enabled. Reload the Panel to apply it.');
+      toast.success('Modrinth artwork enabled. Reload the Panel to apply it.');
     } catch (cause) {
-      notify('error', describeError(cause));
+      toast.error(httpErrorToHuman(cause));
     } finally {
       setEnabling(false);
     }
@@ -230,7 +216,7 @@ export default function ModpacksScreen() {
           onClose={() => setModpackFor(null)}
           onPick={async (hit) => {
             if (await save(modpackFor, { modpack: hit.slug })) {
-              notify('success', `${hit.title} saved for ${modpackFor.name}.`);
+              toast.success(`${hit.title} saved for ${modpackFor.name}.`);
               setModpackFor(null);
             }
           }}
@@ -243,7 +229,7 @@ export default function ModpacksScreen() {
           onClose={() => setArtFor(null)}
           onSave={async (url) => {
             if (await save(artFor, { art: url })) {
-              notify('success', `Background saved for ${artFor.name}.`);
+              toast.success(`Background saved for ${artFor.name}.`);
               setArtFor(null);
             }
           }}
@@ -300,11 +286,6 @@ function PackDialog({
   const [direct, setDirect] = useState('');
   const [directError, setDirectError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    inputRef.current?.focus();
-  }, []);
 
   useEffect(() => {
     const term = query.trim();
@@ -354,12 +335,12 @@ function PackDialog({
         headers: { Accept: 'application/json' },
       });
 
-      if (response.status === 404) {
-        setDirectError(`No Modrinth modpack at \u201c${ref}\u201d.`);
-        return;
-      }
       if (!response.ok) {
-        setDirectError('Modrinth did not answer. Try again.');
+        setDirectError(
+          response.status === 404
+            ? `No Modrinth modpack at \u201c${ref}\u201d.`
+            : 'Modrinth did not answer. Try again.'
+        );
         return;
       }
 
@@ -382,8 +363,8 @@ function PackDialog({
       <label className="ncd-admin-field">
         <span>Search Modrinth</span>
         <input
-          ref={inputRef}
           type="search"
+          autoFocus
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Pack name, e.g. Prominence II"

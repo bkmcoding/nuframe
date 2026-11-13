@@ -84,6 +84,7 @@ function readHit(row: unknown, idKey: 'id' | 'project_id'): ModpackHit | null {
   const slug = typeof value.slug === 'string' ? value.slug : null;
   const title = typeof value.title === 'string' ? value.title : null;
   if (!id || !slug || !title) return null;
+  if (value.project_type !== undefined && value.project_type !== 'modpack') return null;
 
   return {
     id,

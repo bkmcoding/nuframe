@@ -104,7 +104,7 @@ class NuCardsProvider extends ExtensionProvider
         ];
     }
 
-        /**
+    /**
      * A map stored as JSON text, which is exactly what a textarea edits.
      *
      * Storing an array and declaring frontendType('object') looks natural but
@@ -119,15 +119,10 @@ class NuCardsProvider extends ExtensionProvider
             ->help($help)
             ->field('textarea')
             ->normalizeUsing(static function (mixed $value): string {
-                if (is_string($value)) {
-                    $value = json_decode($value, true);
-                }
-                if ($value instanceof \stdClass) {
-                    $value = (array) $value;
-                }
+                $map = is_string($value) ? json_decode($value, true) : null;
 
-                return is_array($value) && ! array_is_list($value)
-                    ? json_encode($value, JSON_THROW_ON_ERROR)
+                return is_array($map) && ! array_is_list($map)
+                    ? json_encode($map, JSON_THROW_ON_ERROR)
                     : '{}';
             })
             ->frontend()

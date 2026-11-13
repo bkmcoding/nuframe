@@ -34,6 +34,8 @@ declare module '@pterodactyl/sdk' {
 
   export const http: ExtensionHttp;
 
+  export function httpErrorToHuman(error: unknown): string;
+
   export const toast: {
     success: (message: string) => void;
     error: (message: string) => void;

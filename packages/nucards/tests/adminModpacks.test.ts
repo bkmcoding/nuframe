@@ -68,6 +68,7 @@ describe('parseModpackProject', () => {
         id: 'aaaaaaaa',
         slug: 'prominence-2-fabric',
         title: 'Prominence II',
+        project_type: 'modpack',
         icon_url: 'https://cdn.modrinth.com/icon.png',
       })
     ).toEqual({
@@ -79,9 +80,10 @@ describe('parseModpackProject', () => {
     });
   });
 
-  it('returns null for an error body', () => {
+  it('returns null for an error body or a non-modpack project', () => {
     expect(parseModpackProject({ error: 'not_found', description: 'nope' })).toBeNull();
     expect(parseModpackProject(null)).toBeNull();
+    expect(parseModpackProject({ id: 'aaaaaaaa', slug: 'lithium', title: 'Lithium', project_type: 'mod' })).toBeNull();
   });
 });
 
