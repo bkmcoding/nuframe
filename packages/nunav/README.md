@@ -16,7 +16,7 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Keyboard Driven Navigation**: Full keyboard control with `ArrowUp`/`ArrowDown` item cycling, `Enter` to navigate, and `Escape` to dismiss.
 - **Visual Status Telemetry**: Glowing status badges (`running`, `starting`, `stopping`, `offline`) and quick-context pills.
 - **Scoped Tailwind Prefix**: Scoped under `nn-` to guarantee zero style leakage into panel views.
-- **Standalone Fallbacks**: Full independent CSS custom property fallbacks ensure complete styling fidelity even if NuFrame is not installed.
+- **Standalone Fallbacks**: Full independent CSS custom property fallbacks ensure complete styling fidelity even if the NuFrame theme is not installed or active.
 
 ---
 

@@ -2,7 +2,7 @@
 @tailwind components;
 @tailwind utilities;
 
-/* Standalone fallback CSS custom properties in case NuFrame is disabled */
+/* Standalone fallback CSS custom properties in case the NuFrame theme is not active */
 :root {
   --nu-bg-primary: #0a0c10;
   --nu-bg-secondary: #12161f;

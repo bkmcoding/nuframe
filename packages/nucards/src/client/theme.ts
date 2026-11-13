@@ -1,9 +1,11 @@
 /**
  * NuCards theme layer.
  *
- * Contract with nuframe (see docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md):
- * nuframe writes `data-nf-tone` / `data-nf-bg` on <html>; this module reads those
- * attributes and falls back to sane defaults when nuframe is disabled.
+ * Contract with the NuFrame theme (see
+ * docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md): the panel writes
+ * `data-nf-tone` / `data-nf-bg` from the theme's server-rendered settings; this
+ * module reads those attributes and falls back to sane defaults when NuFrame is
+ * not active.
  *
  * Artwork is resolved as an ordered chain so a blocked CSP, a dead URL or a
  * missing game id degrades one tier instead of producing an empty card.

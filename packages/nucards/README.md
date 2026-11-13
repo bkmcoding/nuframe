@@ -15,7 +15,7 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Telemetry at a glance**: status chip (running, starting, stopping, offline, loading or the exact unavailable reason), players online, and CPU / memory / disk with a single meter under memory.
 - **Responsive grid**: cards use an intrinsic 320px minimum, so a wide dashboard shows several per row and a phone shows one; hover is a gentle lift with a border highlight and reduced-motion support.
 - **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
-- **Standalone fallbacks**: fully operational whether installed independently or alongside `NuFrame`.
+- **Standalone fallbacks**: fully operational whether installed independently or alongside the active `NuFrame` theme.
 - **Admin artwork page**: **Admin → NuCards** searches Modrinth and attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs.
 
 ---
@@ -198,7 +198,7 @@ These live in the same config and are usually set once, panel-wide:
 | `density` | `comfortable`, `compact` | `comfortable` |
 | `showAddress` | `true` / `false` | `false` |
 
-`tone` and `background` are normally set through NuFrame; NuCards reads them from the `<html>` attributes NuFrame writes, and still works with its own defaults when NuFrame is not installed.
+`tone`, `background` and `density` are normally set in the NuFrame theme's **Settings** page. The panel writes `data-nf-tone`, `data-nf-bg` and `data-nf-density` on `<html>` before first paint; NuCards reads the tone/background attributes and consumes the density-derived `--nf-space-card` and spacing tokens. It still works with its own defaults when the NuFrame theme is not installed or active. While NuFrame is active, its card-backdrop setting overrides the per-egg `ncd-bg-*` presets; with the classic theme, those per-egg backgrounds remain in effect.
 
 ---
 

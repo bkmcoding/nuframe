@@ -2,19 +2,15 @@
   "name": "@bkmcoding/nuframe",
   "version": "0.1.0",
   "private": true,
-  "description": "Modern frontend styling and UX overhaul for Pterodactyl 2.0",
+  "description": "NuPanel workspace shell for the Pterodactyl 2.0 suite",
   "type": "module",
   "workspaces": [
     "packages/*"
   ],
   "scripts": {
-    "build": "vite build",
-    "dev": "vite",
-    "watch": "vite build --watch",
-    "typecheck": "tsc --noEmit",
-    "package": "npm run build && zip -r nuframe.pteroext extension.json dist README.md package.json -x \"*.DS_Store*\"",
     "build:all": "npm run --workspaces --if-present build",
-    "package:all": "node scripts/package-all.js"
+    "package:all": "node scripts/package-all.js",
+    "typecheck": "npm run --workspaces --if-present typecheck"
   },
   "peerDependencies": {
     "react": "^19.0.0",

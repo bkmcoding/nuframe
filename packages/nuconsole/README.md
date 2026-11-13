@@ -15,7 +15,7 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Log Search & Match Count**: Real-time log searching with instant match count badges and navigation.
 - **Non-Destructive Slot Injection**: Injects into `server.console.toolbar` without replacing or interrupting native Wings WebSocket telemetry.
 - **Scoped Tailwind Prefix**: Scoped under `nc-` to eliminate CSS conflicts.
-- **Standalone Fallbacks**: Fully styled with independent fallback custom properties, ensuring flawless operation even when NuFrame is disabled.
+- **Standalone Fallbacks**: Fully styled with independent fallback custom properties, ensuring flawless operation even when the NuFrame theme is not active.
 
 ---
 
