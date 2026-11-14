@@ -1,19 +1,64 @@
 {
   "$schema": "https://pterodactyl.io/schema/extension.json",
   "id": "nuframe",
+  "type": "theme",
   "name": "NuFrame",
-  "version": "1.0.0",
-  "description": "Base UI framing, design tokens, and glassmorphism styling for Pterodactyl 2.0",
+  "version": "2.0.0",
+  "description": "A CSS-only global colour theme for Pterodactyl 2.0.",
   "author": "bkmcoding",
   "license": "MIT",
   "icon": "palette",
   "requires": {
-    "panel": ">=2.0.0-dev",
-    "sdk": ">=1.0.0"
+    "panel": "^2.0.0-dev",
+    "sdk": ">=2.0.0-beta.5 <3.0"
   },
-  "ui": {
-    "entry": "dist/client.js",
-    "mode": "native",
-    "prefix": "nf"
+  "theme": {
+    "extends": "classic",
+    "stylesheet": "dist/theme.css",
+    "schemes": ["dark"],
+    "settings": {
+      "tone": {
+        "type": "select",
+        "label": "Colour preset",
+        "help": "Recolours the whole panel, not only NuCards cards.",
+        "tab": "Palette",
+        "default": "rosy",
+        "options": {
+          "rosy": "Rosy",
+          "ebony": "Ebony",
+          "taupe": "Taupe",
+          "indigo": "Indigo",
+          "lavender": "Lavender"
+        },
+        "attribute": "data-nf-tone"
+      },
+      "background": {
+        "type": "select",
+        "label": "Card backdrop",
+        "help": "The decorative layer behind NuCards server cards.",
+        "tab": "Cards",
+        "default": "wash",
+        "options": {
+          "wash": "Wash",
+          "grid": "Grid",
+          "weave": "Weave",
+          "glow": "Glow",
+          "none": "None"
+        },
+        "attribute": "data-nf-bg"
+      },
+      "density": {
+        "type": "select",
+        "label": "Card density",
+        "help": "Spacing inside NuCards server cards.",
+        "tab": "Cards",
+        "default": "comfortable",
+        "options": {
+          "comfortable": "Comfortable",
+          "compact": "Compact"
+        },
+        "attribute": "data-nf-density"
+      }
+    }
   }
 }

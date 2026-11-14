@@ -4,98 +4,146 @@ Project instructions for agents working in this repository. Read this before edi
 
 ## What this is
 
-**NuPanel** is a modular suite of independent frontend extensions for **Pterodactyl 2.0**, distributed as `.pteroext` archives and installed through the panel's native extension engine (`@pterodactyl/sdk`). The repo directory is still named `nuframe` for historical reasons; `nuframe` is only one package in a four-package suite.
+**NuPanel** is a modular suite for **Pterodactyl 2.0**, distributed as `.pteroext`
+archives and installed through the panel's native extension engine. The repo
+directory is still named `nuframe` for historical reasons.
 
-Each package is a self-contained extension that can be installed, enabled, disabled, or removed on its own. The suite is **not** an all-or-nothing theme — that approach was explicitly rejected.
+NuFrame is a **CSS-only Pterodactyl theme**: it recolours the whole panel through
+host design tokens. It must be enabled in **Admin → Extensions** and then
+**activated** in **Admin → Themes**; enabling it alone changes nothing. NuCards,
+NuConsole and NuNav remain independent client extensions. The suite is not an
+all-or-nothing product: the theme can be activated on its own, and every
+companion extension works with the classic theme.
 
-| Package | Extension ID | Tailwind prefix | Role |
-|---|---|---|---|
-| `packages/nuframe` | `nuframe` | `nf-` | Base theme, design tokens, `.nf-scrollbar` |
-| `packages/nucards` | `nucards` | `ncd-` | Replaces `dashboard.serverCard`; egg artwork + banner tags |
-| `packages/nuconsole` | `nuconsole` | `nc-` | Augments `server.console.toolbar`; filters, quick commands |
-| `packages/nunav` | `nunav` | `nn-` | `Cmd+K`/`Ctrl+K` cross-server switcher, sub-route retention |
-| `packages/shared` | — | — | Ambient `@pterodactyl/sdk` typings only (no build output) |
+| Package | Extension ID | Type | CSS scope | Role |
+|---|---|---|---|---|
+| `packages/nuframe` | `nuframe` | theme (CSS-only) | global host tokens | Five tone presets, five card backdrops, two densities, surfaces, terminal/editor/selection/scrollbars |
+| `packages/nucards` | `nucards` | extension | `ncd-` | Replaces `dashboard.serverCard`; egg artwork + banner tags |
+| `packages/nuconsole` | `nuconsole` | extension | `nc-` | Augments `server.console.toolbar`; filters, quick commands |
+| `packages/nunav` | `nunav` | extension | `nn-` | `Cmd+K`/`Ctrl+K` cross-server switcher, sub-route retention |
+| `packages/shared` | — | ambient types | — | `@pterodactyl/sdk` declarations only (no build output) |
 
 ## Non-negotiable constraints
 
-1. **Zero core modifications.** No edits to Pterodactyl core PHP, no vendor overrides, no database migrations, no Wings/daemon changes. Everything is client-side through `@pterodactyl/sdk` and `extension.json`.
-2. **Strict per-package CSS prefix.** `nf-`, `ncd-`, `nc-`, `nn-`. Never emit an unprefixed global selector, never reuse another package's prefix, never restyle host panel classes.
-3. **Externalize host singletons.** Every package's `vite.config.ts` must keep `react`, `react-dom`, `react/jsx-runtime`, `@pterodactyl/sdk`, `@tanstack/react-query` in `rollupOptions.external`. Bundling React is a defect.
-4. **Standalone fallbacks.** `nucards`, `nuconsole`, `nunav` must render correctly with `nuframe` disabled — always write `var(--nf-token, <fallback>)`, never a bare `var(--nf-token)`.
+1. **Zero core modifications.** No edits to Pterodactyl core PHP, no vendor overrides, no database migrations, no Wings/daemon changes. Everything uses the panel's extension/theme APIs and `extension.json`.
+2. **Scoped CSS for extensions; tokens for the theme.** `nucards`, `nuconsole` and `nunav` must never emit an unprefixed global selector or restyle host panel classes. `packages/nuframe` is the deliberate exception: its theme stylesheet may override host design tokens under `.dark`, but must keep those rules in `src/theme.css`, must not use `!important` or `@layer`, and must not target host component classes. The one component hook is NuCards' documented `.ncd-card` layer, used only to make the theme's card-backdrop setting override its per-egg backgrounds.
+3. **Externalize host singletons.** Every JavaScript package's Vite config keeps `react`, `react-dom`, `react/jsx-runtime`, `@pterodactyl/sdk` and `@tanstack/react-query` in `rollupOptions.external`. NuFrame is CSS-only and has no client bundle.
+4. **Standalone fallbacks.** `nucards`, `nuconsole` and `nunav` must render correctly with NuFrame inactive — always write `var(--nf-token, <fallback>)`, never a bare `var(--nf-token)`.
 5. **Author identity is fixed.** Manifests, `package.json` files and commits use `Michael Hannan <116211644+bkmcoding@users.noreply.github.com>`. Do not introduce other authors or agent metadata.
-6. **Do not merge packages into one extension.** Independence per package is the product.
+6. **Do not merge packages.** NuFrame stays the one theme; the companion packages stay independent extensions. One broken package must not make the others unusable.
 
 ## Commands
 
 Requires Node ≥ 20, npm ≥ 10, and the `zip` CLI.
 
 ```bash
-npm install            # install all workspaces
+npm install
 npm run build:all      # build every package
 npm run package:all    # build + collect all .pteroext into release/
-npm run typecheck      # tsc --noEmit (root)
-node scripts/verify-workspaces.js   # workspace/naming validation
-node scripts/verify-all-packages.js # full integration check incl. release archives
+npm run typecheck      # TypeScript check
+node scripts/verify-workspaces.js
+node scripts/verify-all-packages.js
 ```
 
 Per package (`cd packages/<pkg>`):
 
 ```bash
-npm run dev        # vite dev server
-npm run build      # emits dist/client.js
+# NuFrame (CSS-only theme)
+npm run build          # writes dist/theme.css
+npm run verify         # manifest, token coverage and WCAG audit
+npm run package        # build + verify + nuframe.pteroext
+
+# Client extensions (nucards, nuconsole, nunav)
 npm run typecheck
-npm run package    # build, copy dist/client.css → dist/<id>.css, zip <id>.pteroext
+npm run build          # writes dist/client.js
+npm run package
 ```
 
-A `.pteroext` archive must contain only `extension.json`, `dist/`, `README.md`, `package.json` — never `node_modules`, tests, or `.DS_Store`.
+A `.pteroext` archive contains only `extension.json`, `dist/`, `README.md` and
+`package.json` (plus `server/` and `routes/` for NuCards). Never `node_modules`,
+tests, `.DS_Store` or source maps.
 
 ## Package anatomy
 
+### NuFrame (theme)
+
+```
+packages/nuframe/
+├── extension.json          # id, version, type: theme, theme.settings
+├── package.json
+├── src/theme.css           # unlayered global token map + five presets
+├── scripts/build-theme.mjs # plain-CSS build -> dist/theme.css
+├── scripts/verify-theme.mjs
+├── dist/theme.css          # shipped stylesheet, plus child-theme artifacts
+└── README.md
+```
+
+NuFrame has no `ui.entry`, no provider and no PHP. Theme settings are rendered by
+the panel as `<html>` attributes before the page renders:
+
+- `tone` → `data-nf-tone`
+- `background` → `data-nf-bg`
+- `density` → `data-nf-density`
+
+### Client extensions
+
 ```
 packages/<pkg>/
-├── extension.json        # manifest: id, version, requires.panel ^2.0.0-dev, sdk >=2.0.0-beta.3 <3.0, ui.entry dist/client.js, ui.prefix
-├── package.json          # @nupanel/<pkg>, version 1.0.0, react/react-dom as peerDeps
-├── vite.config.ts        # library build → dist/client.js, formats ['es'], externals as above
-├── tailwind.config.ts    # prefix: '<pkg>-', content: ['./src/**/*.{ts,tsx,html}']
+├── extension.json        # ui.entry dist/client.js, ui.prefix
+├── package.json
+├── vite.config.ts        # library build, shared externals
+├── tailwind.config.ts
 ├── src/client/
 │   ├── index.tsx         # SDK registration entry
 │   ├── styles.css        # scoped tokens/classes
-│   └── <Feature>.tsx     # components
+│   └── <Feature>.tsx
 └── src/client/<pure>.ts  # framework-free logic, unit tested
 ```
 
-**Keep logic out of components.** Parsing, filtering and routing live in pure modules (`bannerParser.ts`, `filterEngine.ts`, `routeUtils.ts`, `eggPresets.ts`) with Vitest coverage; `.tsx` files stay presentational. `nucards`, `nuconsole` and `nunav` already carry `vitest` — extend those tests when you change that logic.
+Keep logic out of components. Parsing, filtering and routing live in pure modules
+(`bannerParser.ts`, `filterEngine.ts`, `routeUtils.ts`, `eggPresets.ts`) with
+Vitest coverage. `nucards`, `nuconsole` and `nunav` carry `vitest`; extend those
+tests when changing their logic.
 
-Ambient SDK types live in one place: `packages/shared/pterodactyl-sdk.d.ts`. Add missing SDK surface there, not by casting in component code.
+Ambient SDK types live in one place: `packages/shared/pterodactyl-sdk.d.ts`. Add
+missing SDK surface there, not by casting in component code.
 
 ## Behavioural invariants (regression risks)
 
-From the project's review focus — treat a change to any of these as requiring a test:
+Treat a change to any of these as requiring a test or an explicit verifier:
 
-1. **Unknown egg** → generic computing banner, no throw, no broken image.
-2. **Custom banner URLs** (`[banner: https://...]` in server description) → HTTPS only; reject `http:`, `javascript:`, `data:`, malformed strings.
+1. **Unknown egg** → generic banner, no throw, no broken image.
+2. **Custom banner URLs** (`[banner: https://...]` in server descriptions) → HTTPS only; reject `http:`, `javascript:`, `data:`, malformed strings.
 3. **Console filtering is non-destructive** — filtering changes the view, never the buffer or the live stream.
-4. **`Cmd+K` context retention** — hopping servers keeps the active sub-route (`/files`, `/console`, …) plus query/hash, falling back to the target server root when the route doesn't exist.
+4. **`Cmd+K` context retention** — hopping servers keeps the active sub-route plus query/hash, falling back to the target server root.
 5. **Packaging hygiene** — `npm run package:all` yields valid archives in `release/`, nothing else.
+6. **NuFrame theme contract** — five tone presets, all five background presets, both density modes, all required host tokens, no `!important`/`@layer`, no stale `client.js`, and `--theme-color` equals that preset's surface-3. `npm run verify` in `packages/nuframe` enforces this.
 
 ## Working agreements
 
-- **Plan before multi-step work.** Spec: `docs/superpowers/specs/2026-11-12-nupanel-suite-design.md`. Plan: `docs/superpowers/plans/2026-11-12-nupanel-modular-suite.md`. New work gets its own dated plan under `docs/superpowers/plans/`.
-- **TDD for logic changes.** Write the failing test first for pure modules; run `npm run typecheck` plus the package's tests before claiming done.
+- **Plan before multi-step work.** Specs live in `docs/superpowers/specs/`; plans in `docs/superpowers/plans/`.
+- **TDD for logic changes.** Write the failing test first for pure modules; run the package's typecheck and tests before claiming done.
 - **Verify with real output.** No "should pass" — run the command and read it. A green typecheck is not a green build; a green build is not a green `package:all`.
-- **Branch + commit style.** Feature branches like `feat/nupanel-modular-suite`; conventional commit prefixes (`feat:`, `fix:`, `chore:`, `docs:`); small commits per task, not one dump.
-- **Execution scaffolding stays out of git.** `.superpowers/` is ignored by the root `.gitignore`; `.freebuff/` carries its own ignore file. `.superpowers/sdd/` holds ledgers, briefs and review diffs, `.freebuff/` holds tool state — never commit either, and never treat their contents as authority over the spec.
-- `.superpowers/brainstorm/` is local scratch too.
+- **Branch + commit style.** Feature branches like `feat/nupanel-modular-suite`; conventional commit prefixes (`feat:`, `fix:`, `chore:`, `docs:`); small commits per task.
+- **Execution scaffolding stays out of git.** `.superpowers/` and `.freebuff/` are local scratch and are ignored; never commit them or treat their contents as authority over the spec.
 
 ## Known inconsistency
 
-Root `package.json` is `@bkmcoding/nuframe`, while every workspace package is `@nupanel/*` and `scripts/verify-workspaces.js` enforces the `@nupanel/` prefix. Don't "fix" this casually — it's the published root name; if you change it, update the verify script, README and packaging in the same commit.
+Root `package.json` is the private `@bkmcoding/nuframe` workspace shell, while
+every shippable workspace package is `@nupanel/*` and
+`scripts/verify-workspaces.js` enforces that prefix. The root shell is not the
+NuFrame theme package and is not packaged by `npm run package:all`; use
+`packages/nuframe` as the authoritative NuFrame 2.0 package. Don't rename the
+root casually; if you change it, update the verify script, README and packaging
+in the same commit.
 
 ## Definition of done
 
-- [ ] `npm run typecheck` clean (root or touched package)
-- [ ] Unit tests for changed pure logic pass; new logic has a test that failed first
-- [ ] No unprefixed CSS, no bundled host singleton, no core file touched
+- [ ] NuFrame: `npm run build && npm run verify` passes
+- [ ] Client extensions: typecheck and affected unit tests pass
+- [ ] No unprefixed CSS outside `packages/nuframe/src/theme.css`; no host component-class restyling
+- [ ] No bundled host singleton, no core file touched
 - [ ] `npm run package:all` produces the expected `.pteroext` files in `release/`
-- [ ] Standalone check: the touched package still renders with `nuframe` disabled
+- [ ] `node scripts/verify-all-packages.js` passes, including the theme archive check
+- [ ] Standalone check: a companion package still renders with NuFrame inactive
 - [ ] Author identity intact; no `.superpowers/`, `.freebuff/`, `node_modules/` or `dist/` noise committed

@@ -1,28 +1,37 @@
 # NuPanel Modular Pterodactyl 2.0 Extension Suite Implementation Plan
 
+> **Status:** updated 2026-11-13. NuFrame is now a CSS-only Pterodactyl theme;
+> Task 2 and the shared constraints below reflect the shipped theme. NuCards,
+> NuConsole and NuNav remain independent client extensions. The authoritative
+> visual/manifest details are in
+> [`2026-11-13-nuframe-v2-visual-system.md`](../specs/2026-11-13-nuframe-v2-visual-system.md).
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Transform the monolithic NuFrame repository into the NuPanel modular monorepo containing four independent, toggleable Pterodactyl 2.0 extensions (`NuFrame`, `NuCards`, `NuConsole`, `NuNav`), each building to its own isolated `.pteroext` archive with root-level automated build and release scripts.
+**Goal:** Transform the monolithic NuFrame repository into the NuPanel modular monorepo containing one optional CSS-only theme (`NuFrame`) and three independent, toggleable client extensions (`NuCards`, `NuConsole`, `NuNav`), each building to its own isolated `.pteroext` archive with root-level automated build and release scripts.
 
-**Architecture:** A lightweight npm workspaces monorepo (`packages/*`) with shared TypeScript typing for `@pterodactyl/sdk`. Each extension maintains its own scoped Tailwind configuration (`nf-`, `ncd-`, `nc-`, `nn-`), manifest (`extension.json`), Vite library build, and packaging script, completely decoupled from panel core PHP files.
+**Architecture:** A lightweight npm workspaces monorepo (`packages/*`) with shared TypeScript typing for `@pterodactyl/sdk`. NuFrame is a `type: "theme"` package whose PostCSS build emits `dist/theme.css`; the three client extensions maintain scoped Tailwind configurations (`ncd-`, `nc-`, `nn-`), manifests (`extension.json`), Vite library builds and packaging scripts. Everything is decoupled from panel core PHP files.
 
-**Tech Stack:** React 19, TypeScript 5.8, Tailwind CSS, Vite 6, `@pterodactyl/sdk`, Lucide React icons.
+**Tech Stack:** React 19, TypeScript 5.8, Tailwind CSS, Vite 6, `@pterodactyl/sdk` and Lucide React icons for the client extensions; plain CSS + PostCSS for NuFrame.
 
 **Spec:** [docs/superpowers/specs/2026-11-12-nupanel-suite-design.md](file:///Users/bkmac/Documents/github/nuframe/docs/superpowers/specs/2026-11-12-nupanel-suite-design.md)
 
+**Current NuFrame spec:** [docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md](file:///Users/bkmac/Documents/github/nuframe/docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md)
+
 ## Global Constraints
 - Author metadata in all manifests, package.json files, and git commits must strictly remain `Michael Hannan <116211644+bkmcoding@users.noreply.github.com>`.
-- Zero modifications to Pterodactyl core files or backend daemon logic; 100% client-side `@pterodactyl/sdk` integration.
-- Strict CSS prefix isolation per package (`nf-`, `ncd-`, `nc-`, `nn-`) to prevent collisions with host panel and sibling extensions.
-- All extensions externalize `react`, `react-dom`, `@pterodactyl/sdk`, and `@tanstack/react-query` to ensure singletons with host panel.
-- Standalone token fallback: `NuCards`, `NuConsole`, and `NuNav` must provide fallback CSS custom properties so they render cleanly even if `NuFrame` is disabled.
+- Zero modifications to Pterodactyl core files or backend daemon logic; use the native theme contract and client-side `@pterodactyl/sdk` integration.
+- Strict CSS prefix isolation for client extensions (`ncd-`, `nc-`, `nn-`) to prevent collisions with the host panel and sibling packages. NuFrame is the theme exception: it remaps host tokens under `.dark` without `!important`, `@layer` or host component-class selectors.
+- All client extensions externalize `react`, `react-dom`, `@pterodactyl/sdk`, and `@tanstack/react-query` to ensure singletons with the host panel. NuFrame has no JavaScript bundle.
+- Standalone token fallback: `NuCards`, `NuConsole`, and `NuNav` must provide fallback CSS custom properties so they render cleanly when the NuFrame theme is installed but not active, or not installed at all.
+- Theme activation: installing and enabling NuFrame is not enough; it must be activated in **Admin → Themes**.
 
 ## Review Focus
 1. **Unregistered Egg Fallback**: A server card whose egg is not recognized or missing must fall back gracefully to a generic computing banner without throwing or rendering broken image placeholders.
 2. **Custom Banner URL Sanitization**: If a user supplies a custom banner URL via server description (`[banner: http://...]`), invalid or non-https URLs must not break the card layout or violate CSP.
 3. **Console Filter Buffer Preservation**: Switching between console filter pills (`Chat`, `Warnings`, `Errors`) must filter the existing buffer non-destructively without clearing historical log lines or desyncing new incoming lines.
 4. **Cmd+K Context Retention**: Navigating from Server A's sub-screen (e.g. `/server/:id/files`) to Server B via `Cmd+K` must route directly to Server B's matching sub-screen (`/server/:new_id/files`) if valid, or fall back to Server B's dashboard if not.
-5. **Isolated Package Build Hygiene**: Running `npm run package:all` from the root must generate valid `.pteroext` archives in `release/` containing only the required manifest, client assets, and docs without test artifacts or node_modules.
+5. **Isolated Package Build Hygiene**: Running `npm run package:all` from the root must generate valid `.pteroext` archives in `release/` containing only the required manifest, build assets (theme stylesheet or client bundle) and docs, without test artifacts or node_modules.
 
 ---
 
@@ -65,43 +74,42 @@ git commit -m "chore: initialize monorepo workspaces and root packaging tooling"
 
 ---
 
-### Task 2: Migrate & Refine `NuFrame` (Base Framing & Tokens)
+### Task 2: Create `NuFrame` (CSS-only global theme)
 
 **Files:**
-- Move/Create: `packages/nuframe/extension.json`
-- Move/Create: `packages/nuframe/package.json`
-- Move/Create: `packages/nuframe/vite.config.ts`
-- Move/Create: `packages/nuframe/tailwind.config.ts`
-- Move/Create: `packages/nuframe/src/client/index.tsx`
-- Move/Create: `packages/nuframe/src/client/styles.css`
+- Create: `packages/nuframe/extension.json`
+- Create: `packages/nuframe/package.json`
+- Create: `packages/nuframe/src/theme.css`
+- Create: `packages/nuframe/scripts/build-theme.mjs`
+- Create: `packages/nuframe/scripts/verify-theme.mjs`
 - Create: `packages/nuframe/README.md`
 
 **Interfaces:**
-- Consumes: `@nupanel/shared/pterodactyl-sdk.d.ts`.
-- Produces: `packages/nuframe/dist/client.js`, `release/nuframe.pteroext`, root CSS variables (`--nf-glass-blur`, `--nf-radius-lg`, `--nf-accent`).
+- Consumes: Pterodactyl's native theme manifest and the `--nf-*` token contract.
+- Produces: `packages/nuframe/dist/theme.css`, child-theme artifacts, `release/nuframe.pteroext`, and the `data-nf-tone` / `data-nf-bg` / `data-nf-density` attributes.
 
 - [ ] **Step 1: Configure `packages/nuframe/package.json` and `extension.json`**
 
-Set package name `@nupanel/nuframe`, ID `nuframe`, version `1.0.0`, author `Michael Hannan`.
+Set package name `@nupanel/nuframe`, ID `nuframe`, version `2.0.0`, author `Michael Hannan`. The manifest uses `type: "theme"`, `theme.stylesheet: "dist/theme.css"`, `theme.extends: "classic"`, `theme.schemes: ["dark"]`, and select settings for `tone`/`background`/`density` with their `data-nf-*` attributes. Remove `ui`, the client entry and all Vite/Tailwind configs.
 
-- [ ] **Step 2: Implement scoped CSS custom properties and styles in `packages/nuframe/src/client/styles.css`**
+- [ ] **Step 2: Implement the global token layer in `packages/nuframe/src/theme.css`**
 
-Define base tokens on `:root`: `--nf-bg-glass: rgba(18, 24, 38, 0.75);`, `--nf-glass-blur: 16px;`, `--nf-radius-md: 8px;`, `--nf-radius-lg: 12px;`, `--nf-border-subtle: rgba(255, 255, 255, 0.08);`. Implement custom 6px scrollbars under `.nf-scrollbar`.
+Define one unlayered `.dark` block mapping host surfaces, text, brand, status, charts, sidebar, terminal, editor, selection, scrollbars and `--theme-color` to NuFrame tokens. Keep five tone blocks that set only raw values, five backdrop rules under `[data-nf-bg] .ncd-card::before`, both density blocks, and the `nf-*` helpers. No `!important`, no `@layer`, no host component-class selectors.
 
-- [ ] **Step 3: Setup Vite build and extension entry in `packages/nuframe/src/client/index.tsx`**
+- [ ] **Step 3: Setup the plain-CSS build and verifier**
 
-Register `NuFrame` extension with `definePterodactylExtension`, importing `styles.css`.
+Build `src/theme.css` with PostCSS to `dist/theme.css` and emit `theme-source.css`, `classes.txt` and `theme.json` for child themes. The verifier checks the theme manifest, exact tone values, backdrop/density coverage, host-token map, consumer hook, no client bundle, and WCAG contrast.
 
-- [ ] **Step 4: Build and package NuFrame**
+- [ ] **Step 4: Build, verify and package NuFrame**
 
-Run: `cd packages/nuframe && npm run typecheck && npm run build && npm run package`
-Expected: PASS, produces `nuframe.pteroext` (~10-25 KB).
+Run: `cd packages/nuframe && npm run build && npm run verify && npm run package`
+Expected: PASS, produces `nuframe.pteroext` (~10 KB).
 
 - [ ] **Step 5: Commit**
 
 ```bash
 git add packages/nuframe/
-git commit -m "feat(nuframe): migrate base framing extension into package"
+git commit -m "feat(nuframe): add CSS-only global theme"
 ```
 
 ---

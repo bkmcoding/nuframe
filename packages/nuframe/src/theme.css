@@ -1,0 +1,327 @@
+/*
+ * NuFrame 2.0 - global colour theme for Pterodactyl 2.0.
+ *
+ * NuFrame is a CSS-only panel theme, not a client extension. The panel links this
+ * stylesheet after its own, and the theme settings in extension.json write
+ * data-nf-tone / data-nf-bg / data-nf-density on <html> before the page renders.
+ *
+ * The panel declares its design tokens in `:root` (light scaffold) and `.dark`
+ * (the shipping scheme), both unlayered. This file keeps its overrides in a
+ * single `.dark` block, unlayered, so it wins by stylesheet order without
+ * priority overrides and without restyling host component classes. Tone blocks
+ * only replace the raw NuFrame values; the host token map below follows them.
+ *
+ * Keep every rule out of cascade layers: layered declarations lose to the
+ * panel's unlayered tokens.
+ */
+
+.dark {
+  /* ------------------------------------------------------------------ *
+   * Raw NuFrame palette - rosy is the default when no tone is written.
+   * ------------------------------------------------------------------ */
+  --nf-surface-1: #1b181e;
+  --nf-surface-2: #221e25;
+  --nf-surface-3: #16131a;
+
+  --nf-ink: #e9e5df;
+  --nf-ink-muted: #a29b94;
+  --nf-ink-faint: #6f6a65;
+  --nf-ink-inverse: #151217;
+
+  --nf-accent: #92828d;
+  --nf-accent-bar: color-mix(in srgb, var(--nf-accent) 65%, transparent);
+
+  --nf-status-running: #83a888;
+  --nf-status-starting: #c2a173;
+  --nf-status-stopping: #b58585;
+  --nf-status-offline: #7b7671;
+  --nf-status-caution: #d3a06f;
+
+  --nf-font: "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nf-radius-card: 16px;
+  --nf-radius-well: 12px;
+  --nf-radius-control: 10px;
+  --nf-space-card: 20px;
+  --nf-gap: 18px;
+
+  /* ------------------------------------------------------------------ *
+   * Host surfaces - the whole panel inherits these.
+   * ------------------------------------------------------------------ */
+  --background: var(--nf-surface-3);
+  --card: var(--nf-surface-1);
+  --muted: var(--nf-surface-1);
+  --popover: var(--nf-surface-2);
+  --secondary: var(--nf-surface-2);
+  --sunken: color-mix(in oklab, var(--nf-surface-1) 82%, black);
+
+  /* ------------------------------------------------------------------ *
+   * Host text.
+   * ------------------------------------------------------------------ */
+  --foreground: var(--nf-ink);
+  --card-foreground: var(--nf-ink);
+  --popover-foreground: var(--nf-ink);
+  --secondary-foreground: var(--nf-ink);
+  --muted-foreground: var(--nf-ink-muted);
+
+  /* ------------------------------------------------------------------ *
+   * Brand - one tone accent drives fills, links and focus rings.
+   * ------------------------------------------------------------------ */
+  --primary: var(--nf-accent);
+  --primary-foreground: var(--nf-ink-inverse);
+  --accent: var(--nf-accent);
+  --accent-foreground: var(--nf-ink-inverse);
+  --ring: var(--nf-accent);
+
+  /* ------------------------------------------------------------------ *
+   * Lines and controls.
+   * ------------------------------------------------------------------ */
+  --border: color-mix(in oklab, var(--nf-ink) 12%, var(--nf-surface-1));
+  --input: color-mix(in oklab, var(--nf-ink) 8%, var(--nf-surface-3));
+  --input-border: var(--border);
+
+  /* ------------------------------------------------------------------ *
+   * Status - deliberately outside the tone system.
+   * ------------------------------------------------------------------ */
+  --state-foreground: var(--nf-ink-inverse);
+  --destructive: var(--nf-status-stopping);
+  --destructive-foreground: var(--nf-ink-inverse);
+  --success: var(--nf-status-running);
+  --success-foreground: var(--nf-ink-inverse);
+  --warning: var(--nf-status-starting);
+  --warning-foreground: var(--nf-ink-inverse);
+  --caution: var(--nf-status-caution);
+  --caution-foreground: var(--nf-ink-inverse);
+
+  /* ------------------------------------------------------------------ *
+   * Charts - all read the same semantic palette.
+   * ------------------------------------------------------------------ */
+  --chart-1: var(--nf-accent);
+  --chart-2: var(--nf-status-running);
+  --chart-3: var(--nf-status-starting);
+  --chart-4: var(--nf-status-caution);
+  --chart-5: var(--nf-status-stopping);
+
+  /* ------------------------------------------------------------------ *
+   * Sidebar aliases.
+   * ------------------------------------------------------------------ */
+  --sidebar: var(--nf-surface-1);
+  --sidebar-foreground: var(--nf-ink);
+  --sidebar-primary: var(--nf-accent);
+  --sidebar-primary-foreground: var(--nf-ink-inverse);
+  --sidebar-accent: var(--nf-surface-2);
+  --sidebar-accent-foreground: var(--nf-ink);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--nf-accent);
+
+  /* ------------------------------------------------------------------ *
+   * Terminal (Ghostty canvas) - fixed ANSI palette, tone-aware chrome.
+   * ------------------------------------------------------------------ */
+  --terminal-background: var(--nf-surface-3);
+  --terminal-foreground: var(--nf-ink);
+  --terminal-cursor: var(--terminal-background);
+  --terminal-selection: var(--nf-accent);
+  --terminal-selection-foreground: var(--nf-ink-inverse);
+
+  --terminal-ansi-black: #2b2f3b;
+  --terminal-ansi-red: #f2777f;
+  --terminal-ansi-green: #8fd18a;
+  --terminal-ansi-yellow: #e5c56b;
+  --terminal-ansi-blue: #7da6f8;
+  --terminal-ansi-magenta: #c49cf2;
+  --terminal-ansi-cyan: #62cfe0;
+  --terminal-ansi-white: #c9cdd8;
+
+  --terminal-ansi-bright-black: #8a91a3;
+  --terminal-ansi-bright-red: #ff959b;
+  --terminal-ansi-bright-green: #b1e6ab;
+  --terminal-ansi-bright-yellow: #f5dc92;
+  --terminal-ansi-bright-blue: #a3c1ff;
+  --terminal-ansi-bright-magenta: #dbbcfb;
+  --terminal-ansi-bright-cyan: #94e4f0;
+  --terminal-ansi-bright-white: #f3f5f9;
+
+  /* ------------------------------------------------------------------ *
+   * Code editor (CodeMirror).
+   * ------------------------------------------------------------------ */
+  --editor-background: var(--nf-surface-3);
+  --editor-foreground: var(--nf-ink);
+  --editor-muted: var(--nf-ink-muted);
+  --editor-caret: var(--nf-accent);
+  --editor-selection: var(--nf-accent);
+  --editor-selected-foreground: var(--nf-ink-inverse);
+  --editor-active-line: var(--nf-surface-2);
+  --editor-border: var(--border);
+  --editor-search-match: #5c4f1f;
+  --editor-search-match-selected: #755f24;
+  --editor-tooltip: var(--nf-surface-2);
+  --editor-tooltip-border: var(--border);
+
+  --editor-syntax-keyword: #c49cf2;
+  --editor-syntax-name: #f2777f;
+  --editor-syntax-function: #7da6f8;
+  --editor-syntax-constant: #f0a171;
+  --editor-syntax-definition: #62cfe0;
+  --editor-syntax-type: #e5c56b;
+  --editor-syntax-operator: #9fb4d6;
+  --editor-syntax-string: #8fd18a;
+  --editor-syntax-invalid: #ff959b;
+
+  /* ------------------------------------------------------------------ *
+   * Selection and scrollbars.
+   * ------------------------------------------------------------------ */
+  --selection: var(--nf-accent);
+  --selection-foreground: var(--nf-ink-inverse);
+
+  --scrollbar-thumb: var(--nf-ink-muted);
+  --scrollbar-thumb-fill: color-mix(in oklab, var(--nf-ink-muted) 45%, transparent);
+  --scrollbar-track: transparent;
+
+  /* ------------------------------------------------------------------ *
+   * Browser chrome. The panel copies this into its theme-color meta.
+   * Tone blocks repeat the surface-3 value so every preset is exact.
+   * ------------------------------------------------------------------ */
+  --theme-color: #16131a;
+}
+
+/* ------------------------------------------------------------------ *
+ * Five tone presets. These write raw values only; the host map above
+ * resolves them, so a preset changes every token at once.
+ * ------------------------------------------------------------------ */
+[data-nf-tone="rosy"] {
+  --nf-surface-1: #1b181e;
+  --nf-surface-2: #221e25;
+  --nf-surface-3: #16131a;
+  --nf-accent: #92828d;
+  --theme-color: #16131a;
+}
+
+[data-nf-tone="ebony"] {
+  --nf-surface-1: #171a17;
+  --nf-surface-2: #1d211c;
+  --nf-surface-3: #121512;
+  --nf-accent: #93a08b;
+  --theme-color: #121512;
+}
+
+[data-nf-tone="taupe"] {
+  --nf-surface-1: #1c1818;
+  --nf-surface-2: #241f1f;
+  --nf-surface-3: #161212;
+  --nf-accent: #a89695;
+  --theme-color: #161212;
+}
+
+[data-nf-tone="indigo"] {
+  --nf-surface-1: #16151d;
+  --nf-surface-2: #1c1b26;
+  --nf-surface-3: #111019;
+  --nf-accent: #a79fd6;
+  --theme-color: #111019;
+}
+
+[data-nf-tone="lavender"] {
+  --nf-surface-1: #171922;
+  --nf-surface-2: #1e2130;
+  --nf-surface-3: #11131a;
+  --nf-accent: #9aa4bb;
+  --theme-color: #11131a;
+}
+
+/* ------------------------------------------------------------------ *
+ * NuCards density contract. Both values are explicit so the setting has a
+ * live rule whether the panel writes comfortable or compact.
+ * ------------------------------------------------------------------ */
+[data-nf-density="comfortable"] {
+  --nf-space-card: 20px;
+  --nf-gap: 18px;
+}
+
+[data-nf-density="compact"] {
+  --nf-space-card: 16px;
+  --nf-gap: 14px;
+}
+
+/* ------------------------------------------------------------------ *
+ * Shared NuFrame helpers. Global host selectors above are the theme;
+ * these remain prefixed for consumers and standalone NuCards.
+ * ------------------------------------------------------------------ */
+.nf-surface {
+  background: var(--nf-surface-1);
+  border-radius: var(--nf-radius-card);
+  color: var(--nf-ink);
+  font-family: var(--nf-font);
+}
+
+/* ------------------------------------------------------------------ *
+ * Background presets. The theme setting must override the per-egg
+ * ncd-bg-* classes NuCards paints on its documented .ncd-card element;
+ * the attribute selector therefore carries the higher specificity. Each
+ * treatment is composed from the active tone's accent/ink, and the same
+ * rules remain available through the .nf-bg-* helpers.
+ * ------------------------------------------------------------------ */
+[data-nf-bg="wash"] .ncd-card::before,
+.nf-bg-wash::before {
+  background-image: radial-gradient(
+    120% 90% at 12% 0%,
+    color-mix(in srgb, var(--nf-accent) 30%, transparent) 0%,
+    transparent 58%
+  );
+  background-size: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+[data-nf-bg="grid"] .ncd-card::before,
+.nf-bg-grid::before {
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    color-mix(in srgb, var(--nf-accent) 22%, transparent) 1px,
+    transparent 0
+  );
+  background-size: 14px 14px;
+  -webkit-mask-image: linear-gradient(to bottom, var(--nf-ink) 0%, transparent 72%);
+  mask-image: linear-gradient(to bottom, var(--nf-ink) 0%, transparent 72%);
+}
+
+[data-nf-bg="weave"] .ncd-card::before,
+.nf-bg-weave::before {
+  background-image: repeating-linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--nf-accent) 10%, transparent) 0 1px,
+    transparent 1px 9px
+  );
+  background-size: auto;
+  -webkit-mask-image: linear-gradient(to bottom, var(--nf-ink), transparent 80%);
+  mask-image: linear-gradient(to bottom, var(--nf-ink), transparent 80%);
+}
+
+[data-nf-bg="glow"] .ncd-card::before,
+.nf-bg-glow::before {
+  background-image: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--nf-accent) 26%, transparent) 0%,
+    transparent 42%
+  );
+  background-size: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+[data-nf-bg="none"] .ncd-card::before,
+.nf-bg-none::before {
+  background-image: none;
+  background-size: auto;
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* Opt-in compact scrollbar for cards, tables and terminals. */
+.nf-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+.nf-scrollbar::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
