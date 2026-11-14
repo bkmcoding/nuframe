@@ -5,7 +5,7 @@
  * result is accepted only when EVERY meaningful word of the egg name appears
  * in one candidate's title AND no second candidate qualifies the same way.
  * Partial matches, loader-only names ("Fabric"), server platforms ("Paper")
- * and translated duplicates all return null, leaving the procedural motif.
+ * and translated duplicates all return null, leaving the seeded cover.
  *
  * The curated map in `modpackSlugs.ts` always wins; this runs only after it
  * produced nothing.

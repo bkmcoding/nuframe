@@ -27,6 +27,49 @@
   --ncd-font: var(--nf-font, "Geist", system-ui, -apple-system, "Segoe UI", sans-serif);
 }
 
+/* Standalone card tones. NuFrame writes the same values globally when it is
+   active, but NuCards must keep its own five-tone setting working with the
+   classic theme. Status colours are intentionally untouched. */
+.ncd-card[data-tone="rosy"] {
+  --ncd-surface-1: #1b181e;
+  --ncd-surface-2: #221e25;
+  --ncd-surface-3: #16131a;
+  --ncd-accent: #92828d;
+  --ncd-accent-bar: color-mix(in srgb, var(--ncd-accent) 65%, transparent);
+}
+
+.ncd-card[data-tone="ebony"] {
+  --ncd-surface-1: #171a17;
+  --ncd-surface-2: #1d211c;
+  --ncd-surface-3: #121512;
+  --ncd-accent: #93a08b;
+  --ncd-accent-bar: color-mix(in srgb, var(--ncd-accent) 65%, transparent);
+}
+
+.ncd-card[data-tone="taupe"] {
+  --ncd-surface-1: #1c1818;
+  --ncd-surface-2: #241f1f;
+  --ncd-surface-3: #161212;
+  --ncd-accent: #a89695;
+  --ncd-accent-bar: color-mix(in srgb, var(--ncd-accent) 65%, transparent);
+}
+
+.ncd-card[data-tone="indigo"] {
+  --ncd-surface-1: #16151d;
+  --ncd-surface-2: #1c1b26;
+  --ncd-surface-3: #111019;
+  --ncd-accent: #a79fd6;
+  --ncd-accent-bar: color-mix(in srgb, var(--ncd-accent) 65%, transparent);
+}
+
+.ncd-card[data-tone="lavender"] {
+  --ncd-surface-1: #171922;
+  --ncd-surface-2: #1e2130;
+  --ncd-surface-3: #11131a;
+  --ncd-accent: #9aa4bb;
+  --ncd-accent-bar: color-mix(in srgb, var(--ncd-accent) 65%, transparent);
+}
+
 /* Plain CSS only — the card uses no Tailwind utilities (v2 dropped them),
    so the preflight directives were emitting unused base styles. */
 .ncd-sr-only {
@@ -150,31 +193,77 @@
   width: 100%;
   height: 100%;
   object-fit: cover;
-  opacity: 0.62;
+  opacity: 1;
 }
 
 .ncd-media::after {
   content: '';
   position: absolute;
   inset: 0;
-  background: linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--ncd-surface-1) 45%, transparent) 0%,
-    color-mix(in srgb, var(--ncd-surface-1) 78%, transparent) 42%,
-    color-mix(in srgb, var(--ncd-surface-1) 94%, transparent) 78%,
-    var(--ncd-surface-1) 100%
-  );
+  background:
+    /* Keep the name and eyebrow readable on the left, while the right side
+       of the artwork stays visible. */
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--ncd-surface-1) 78%, transparent) 0%,
+      color-mix(in srgb, var(--ncd-surface-1) 34%, transparent) 58%,
+      transparent 100%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--ncd-surface-1) 36%, transparent) 0%,
+      color-mix(in srgb, var(--ncd-surface-1) 26%, transparent) 30%,
+      color-mix(in srgb, var(--ncd-surface-1) 68%, transparent) 64%,
+      color-mix(in srgb, var(--ncd-surface-1) 94%, transparent) 90%,
+      var(--ncd-surface-1) 100%
+    );
 }
 
-/* ---------- identity row ---------- */
+/* ---------- lead: meta row, server name, activity ---------- */
+.ncd-lead {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
 .ncd-head {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 10px;
 }
 
-.ncd-ident {
+.ncd-eyebrow {
+  min-width: 0;
+  font-size: 11.5px;
+  color: var(--ncd-ink-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ncd-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  padding: 4px 10px 4px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ncd-st);
+  /* Opaque enough to keep the chip readable on any artwork tier. */
+  background: color-mix(in srgb, var(--ncd-st) 16%, var(--ncd-surface-2));
+}
+
+.ncd-chip > i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ncd-identity {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -183,8 +272,8 @@
 
 .ncd-tile {
   flex: none;
-  width: 30px;
-  height: 30px;
+  width: 34px;
+  height: 34px;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -205,83 +294,46 @@
   display: block;
 }
 
-.ncd-ident-text {
-  min-width: 0;
-}
-
-.ncd-eyebrow {
-  display: block;
-  margin-bottom: 1px;
-  font-size: 11.5px;
-  color: var(--ncd-ink-faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
+/* The server name is the largest text on the card. It owns the full width;
+   the status chip lives in the meta row above, so it can never squeeze it. */
 .ncd-title {
   margin: 0;
-  font-size: 15px;
+  min-width: 0;
+  font-size: 22px;
   font-weight: 600;
-  letter-spacing: -0.01em;
-  white-space: nowrap;
+  line-height: 1.16;
+  letter-spacing: -0.025em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-
-.ncd-head-right {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: none;
-  position: relative;
-  z-index: 2;
+.ncd-activity {
+  margin: 0 0 0 44px;
+  font-size: 12.5px;
+  line-height: 1.35;
+  color: var(--ncd-ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.ncd-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px 4px 8px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 500;
-  color: var(--ncd-st);
-  background: color-mix(in srgb, var(--ncd-st) 15%, transparent);
+.ncd-activity strong {
+  color: var(--ncd-ink);
+  font-weight: 600;
 }
 
-.ncd-chip > i {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
+.ncd-activity-unit {
+  color: var(--ncd-ink-muted);
 }
 
-/* ---------- hero ---------- */
-
-.ncd-hero {
-  display: grid;
-  gap: 3px;
+.ncd-activity-sub {
+  color: var(--ncd-ink-faint);
 }
 
 .ncd-k {
   font-size: 12px;
-  color: var(--ncd-ink-muted);
-}
-
-.ncd-hero-v {
-  font-size: 32px;
-  font-weight: 600;
-  line-height: 1.02;
-  letter-spacing: -0.03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.ncd-hero-v small {
-  font-size: 15px;
-  font-weight: 400;
-  letter-spacing: 0;
   color: var(--ncd-ink-muted);
 }
 

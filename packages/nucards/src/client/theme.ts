@@ -12,7 +12,7 @@
  */
 
 import { ART_SOURCES, matchGameKey, steamAppId, steamHeaderUrls, type ArtSource } from './gameArt';
-import { motifFor } from './patterns';
+import { coverFor } from './patterns';
 import { matchModpack } from './modpackSlugs';
 import { isPrivateHost, normalizeHost, parseModpackTag, parsePlayersTag } from './tags';
 
@@ -277,7 +277,7 @@ export interface ArtChainInput {
 /**
  * Ordered candidates, highest priority first:
  *   config.art[uuid] → config.artByEgg[key] → description tag →
- *   Steam CDN (opt-in) → procedural motif (always present).
+ *   Steam CDN (opt-in) → seeded per-server cover (always present).
  *
  * The caller walks the list on image error; the motif is the terminal tier.
  */
@@ -309,8 +309,9 @@ export function resolveArtChain(input: ArtChainInput): ArtCandidate[] {
     }
   }
 
-  // Terminal tier: a data URI that cannot 404 and needs no network.
-  push(motifFor(input.identity.gameKey), 'motif');
+  // Terminal tier: a cover generated from this server's UUID. A data URI
+  // cannot 404, needs no network, and is different for every server.
+  push(coverFor(input.uuid || 'server', input.identity.gameKey), 'motif');
   return chain;
 }
 

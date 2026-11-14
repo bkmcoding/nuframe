@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Boxes, Flame, Gamepad2, Leaf, Server, Sparkles } from 'lucide-react';
 import { normalizeCardModel, type CardModel, type ServerInput } from './cardModel';
 import { parseServerBanner } from './bannerParser';
-import { resolveHero, type PlayerReading, type ServerState } from './hero';
+import { formatUptime, resolveHero, type PlayerReading, type ServerState } from './hero';
 import { fetchPlayerCount, type PlayerCount } from './providers/mcsrvstat';
 import { fetchModpackArt, type ModpackArt } from './modrinth';
 import { findModpackByEgg } from './modpackSearch';
@@ -220,16 +220,14 @@ function CardBody({ model }: { model: Model }) {
         ? { online: panelPlayersRaw, max: typeof panelLimit === 'number' ? panelLimit : null }
         : null;
 
+  const uptimeMs = model.stats?.uptime ?? model.resources?.uptime ?? null;
   const hero = resolveHero({
     state,
     players: playersReading,
-    uptimeMs: model.stats?.uptime ?? model.resources?.uptime ?? null,
+    uptimeMs,
     maxAgeMs: playersSettings.maxAgeMs,
   });
-  const unavailable =
-    hero.source === 'state' && (typeof model.statusLabel === 'string' || state === 'unknown');
-  const heroLabel = unavailable ? stateLabel : hero.label;
-  const heroValue = unavailable ? '—' : hero.value;
+  const uptimeText = formatUptime(uptimeMs);
 
   /* ---------- load ---------- */
   const hasStats = model.stats != null || model.resources != null;
@@ -283,15 +281,23 @@ function CardBody({ model }: { model: Model }) {
         </div>
       )}
 
-      <header className="ncd-head">
-        <div className="ncd-ident">
+      <div className="ncd-lead">
+        <div className="ncd-head">
+          <span className="ncd-eyebrow">{eyebrow}</span>
+          <span className="ncd-chip">
+            <i aria-hidden="true" />
+            {stateLabel}
+          </span>
+        </div>
+
+        <div className="ncd-identity">
           {modpack?.iconUrl ? (
             <span className="ncd-tile ncd-tile-art">
               <img
                 src={modpack.iconUrl}
                 alt=""
-                width={30}
-                height={30}
+                width={34}
+                height={34}
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
@@ -300,29 +306,24 @@ function CardBody({ model }: { model: Model }) {
             </span>
           ) : (
             <span className="ncd-tile" aria-hidden="true">
-              <Glyph size={16} strokeWidth={1.75} aria-hidden={true} />
+              <Glyph size={17} strokeWidth={1.75} aria-hidden={true} />
             </span>
           )}
-          <div className="ncd-ident-text">
-            <span className="ncd-eyebrow">{eyebrow}</span>
-            <h3 className="ncd-title">{name}</h3>
-          </div>
+          <h2 className="ncd-title">{name}</h2>
         </div>
 
-        <div className="ncd-head-right">
-          <span className="ncd-chip">
-            <i aria-hidden="true" />
-            {stateLabel}
-          </span>
-        </div>
-      </header>
-
-      <div className="ncd-hero">
-        <span className="ncd-k">{heroLabel}</span>
-        <span className="ncd-hero-v">
-          {heroValue}
-          {hero.suffix ? <small>{hero.suffix}</small> : null}
-        </span>
+        {hero.source === 'players' ? (
+          <p className="ncd-activity">
+            <strong>{hero.value}</strong>
+            {hero.suffix ? <span className="ncd-activity-unit">{hero.suffix}</span> : null}
+            <span> {hero.value === '1' ? 'player' : 'players'}</span>
+            {uptimeText ? <span className="ncd-activity-sub"> · up {uptimeText}</span> : null}
+          </p>
+        ) : hero.source === 'uptime' ? (
+          <p className="ncd-activity">
+            Up <strong>{hero.value}</strong>
+          </p>
+        ) : null}
       </div>
 
       <div className="ncd-well">

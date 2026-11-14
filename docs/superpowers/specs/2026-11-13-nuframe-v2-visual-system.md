@@ -8,9 +8,9 @@ Supersedes the glassmorphism section of `2026-11-12-nupanel-suite-design.md`.
 checks and zero visual ones. Every "this looks AI-generated" round was a missing
 rule, not a missing opinion. The rules below are the ones that failed.
 
-**References.** Soft card systems (generous radius, one hero figure per surface,
-colour confined to chips) translated to dark, for an audience that runs game
-servers. Terminal/distro vocabulary from the first brief is explicitly dropped:
+**References.** Soft card systems (generous radius, one dominant element per
+surface, colour confined to chips) translated to dark, for an audience that
+runs game servers. Terminal/distro vocabulary from the first brief is explicitly dropped:
 no mono, no uppercase micro-labels, no hairlines as structure.
 
 ---
@@ -78,13 +78,17 @@ used only so the card-backdrop setting can override its per-egg backgrounds.
 
 A server card resolves into exactly **two** objects:
 
-1. **Hero** — identity row plus one large figure (players online), 32px/600
-   against a 12px/400 label. Ratio ≥ 2.5:1 is mandatory.
+1. **Identity** — a meta row (eyebrow and status chip), then the server name as
+   the largest text on the card, then a quiet activity line. The name is
+   22px/600; the status chip is 11.5px/500 and never competes with it. No
+   status word may be larger than the activity line.
 2. **Well** — one inset panel (`--nf-surface-3`, 12px radius) holding the
    remaining metrics as `label — value` rows.
 
 Anything else (a third band, a two-column metric grid, a divider per row) breaks
-the rule. The card must never read as a list of equal bands.
+the rule. The card must never read as a list of equal bands. The status chip is
+identification, not the headline: a card whose first read is “Running” has
+failed, because the user already knows what a running server is.
 
 ## 3. Identity ladder and artwork
 
@@ -92,7 +96,7 @@ the rule. The card must never read as a list of equal bands.
 |---|---|---|
 | L0 | eyebrow: `Paper 1.20.4 · EU-1` above the title | zero |
 | base | tone preset from the accent (`wash`, `grid`, `weave`, `glow`, `none`) | zero, CSS only |
-| L1 | procedural game motif, bundled data URI | zero, no network |
+| L1 | seeded per-server cover, generated data URI | zero, no network |
 | L2 | admin URL — `config.art[uuid]`, then `config.artByEgg[gameKey]` | remote fetch |
 | L2b | description tag `[banner: https://…]` | remote fetch |
 | L2e | Steam CDN header art, `artSource: "steam"` only | third-party request |
@@ -101,46 +105,59 @@ the rule. The card must never read as a list of equal bands.
 error advances to the next candidate instead of leaving a hole:
 
 ```
-art[uuid] → artByEgg[key] → description tag → steam header (opt-in) → motif
+art[uuid] → artByEgg[key] → description tag → steam header (opt-in) → seeded cover
 ```
 
 The tone preset is always painted underneath, so exhausting the chain still
-leaves a composed card, never an empty one. The motif is the terminal tier: a
-data URI cannot 404, needs no network and raises no licensing question.
+leaves a composed card, never an empty one. The seeded cover is the terminal
+tier: it is generated locally from the server UUID, so two servers of the same
+game never share a stamp; a data URI cannot 404, needs no network and raises no
+licensing question. The game selects the palette and composition family
+(Minecraft/Palworld: voxel island; Rust: ringed planet; ARK/Valheim: layered
+ridges; generic: aurora ribbons), the UUID selects hue, focal point, heights,
+paths and accent, and a seeded sun anchors the upper right of every cover.
+Same server, same cover.
 
 **Rejected sources, and why:** bundling real key art is copyright infringement
 in an MIT-licensed bundle; runtime lookup APIs (SteamGridDB and similar) require
 a key, and `ExtensionConfig` is serialised into the page — the key would be
 readable by every panel user and is a credential leak, not a feature.
 
-**Scrim is mandatory** on every image tier:
-`linear-gradient(to bottom, surface@45%, surface@78%, surface@94%, surface)` so
-contrast never depends on the artwork.
+**Scrim is mandatory** on every image tier: two stacked gradients. A
+left-to-right surface wash (78% → 34% → transparent) keeps the name and eyebrow
+readable; a vertical fade (36% → 26% → 68% → 94% → opaque surface) protects the
+lower content. The upper-right stays comparatively clear, so the seeded cover
+reads as artwork instead of a flat tint.
 
 **Steam is opt-in** (`artSource` defaults to `preset`). Enabling it makes the
 panel fetch images from Valve's CDN, which reveals viewers' IPs to a third
 party; the panel's own `img-src` CSP may also block it, in which case the chain
-degrades to the motif. Minecraft, Paper, Fabric, Node and Python have no Steam
-presence and rely on the motif or an admin URL. Uploads remain out of scope: the
-SDK exposes `meta` and `config` only — no asset storage, no database.
+degrades to the seeded cover. Minecraft, Paper, Fabric, Node and Python have no
+Steam presence and rely on the cover or an admin URL. Uploads remain out of
+scope: the SDK exposes `meta` and `config` only — no asset storage, no database.
 
-## 3b. The hero is adaptive, because Pterodactyl has no player counts
+## 3b. The activity line is adaptive, because Pterodactyl has no player counts
 
 Verified against the API: a server's resources are `current_state`,
 `is_suspended`, `memory_bytes`, `cpu_absolute`, `disk_bytes`,
 `network_rx_bytes`, `network_tx_bytes`, `uptime`. There is no player count, and
 a browser cannot query a game server directly (Minecraft needs a TCP handshake).
 
-So the hero resolves in this order and is **never empty**:
+So the 12.5px activity line resolves in this order:
 
 ```
-fresh player count → uptime → state (Stopped / Suspended / Starting / Unknown)
+fresh player count → uptime → omitted
 ```
+
+The identity object is never empty because the name and status chip are always
+present; the activity line is allowed to be absent. It never falls back to a
+status word — the chip already carries that information.
 
 - A count older than `playersMaxAge` is not shown. A stale number presented as
   live is worse than uptime.
 - A limit is never rendered without a count.
 - `is_suspended` is a distinct state, not "offline".
+- When the player count is fresh, uptime may follow it as secondary text.
 
 ### Providers
 
@@ -260,7 +277,8 @@ silently, never throw during `setup()`.
 A card or theme change ships only if all seven hold:
 
 1. Six cards read as six distinct servers, not one repeated stamp.
-2. Each card resolves into two objects (hero, well) at a glance.
+2. Each card resolves into two objects (identity, well) at a glance, and the
+   server name is the largest text on the card.
 3. Status survives greyscale — chip text and dot only, no colour-only signal.
 4. `42%` and `11.6 of 12 GB` are distinguishable without a legend; a value at
    its limit is obvious.
