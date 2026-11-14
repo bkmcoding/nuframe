@@ -6,7 +6,8 @@ export interface ServerItem {
   node?: string;
   ip?: string;
   port?: number | string;
-  status?: 'running' | 'starting' | 'stopping' | 'offline' | string;
+  status?: 'running' | 'starting' | 'stopping' | 'offline' | 'suspended' | 'installing' | string;
+  eggTags?: string[];
   [key: string]: any;
 }
 
@@ -31,6 +32,12 @@ export function preserveSubRoute(currentPath: string, targetServerId: string): s
   }
 
   return `/server/${targetServerId}`;
+}
+
+/** Cycle a selection index by one, staying inside the list even after a refetch. */
+export function moveSelection(current: number, delta: 1 | -1, length: number): number {
+  if (length <= 0) return 0;
+  return (current + delta + length) % length;
 }
 
 /**

@@ -1,16 +1,18 @@
 import { definePterodactylExtension } from '@pterodactyl/sdk';
-import QuickSwitcher from './QuickSwitcher';
-import { preserveSubRoute, filterServers } from './routeUtils';
+import QuickSwitcherSlot from './QuickSwitcherSlot';
+import { filterServers, preserveSubRoute } from './routeUtils';
+import { setNuNavConfig } from './settings';
 import './styles.css';
 
 export default definePterodactylExtension({
   setup: (context) => {
-    console.info(`[${context.meta.id}] Loaded v${context.meta.version} - QuickSwitcher active (Cmd+K)`);
+    setNuNavConfig(context?.config);
+    console.info(`[${context.meta.id}] Loaded v${context.meta.version} — server switcher ready`);
 
     if (context.slots && typeof context.slots.register === 'function') {
-      context.slots.register('server.console.before', QuickSwitcher);
+      context.slots.register('nav.items.after', QuickSwitcherSlot);
     }
   },
 });
 
-export { QuickSwitcher, preserveSubRoute, filterServers };
+export { QuickSwitcherSlot, filterServers, preserveSubRoute };
