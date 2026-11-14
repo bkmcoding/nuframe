@@ -19,8 +19,8 @@ companion extension works with the classic theme.
 |---|---|---|---|---|
 | `packages/nuframe` | `nuframe` | theme (CSS-only) | global host tokens | Five tone presets, five card backdrops, two densities, surfaces, terminal/editor/selection/scrollbars |
 | `packages/nucards` | `nucards` | extension | `ncd-` | Replaces `dashboard.serverCard`; egg artwork + banner tags |
-| `packages/nuconsole` | `nuconsole` | extension | `nc-` | Augments `server.console.toolbar`; filters, quick commands |
-| `packages/nunav` | `nunav` | extension | `nn-` | `Cmd+K`/`Ctrl+K` cross-server switcher, sub-route retention |
+| `packages/nuconsole` | `nuconsole` | extension | `nc-` | Wraps `server.terminal`; live log bar + session log inspector |
+| `packages/nunav` | `nunav` | extension | `nn-` | `nav.items.after` switcher; sub-route retention |
 | `packages/shared` | — | ambient types | — | `@pterodactyl/sdk` declarations only (no build output) |
 
 ## Non-negotiable constraints
@@ -100,9 +100,9 @@ packages/<pkg>/
 └── src/client/<pure>.ts  # framework-free logic, unit tested
 ```
 
-Keep logic out of components. Parsing, filtering and routing live in pure modules
-(`bannerParser.ts`, `filterEngine.ts`, `routeUtils.ts`, `eggPresets.ts`) with
-Vitest coverage. `nucards`, `nuconsole` and `nunav` carry `vitest`; extend those
+Keep logic out of components. Parsing, filtering, streaming and routing live in
+pure modules (`bannerParser.ts`, `logEngine.ts`, `logStream.ts`,
+`routeUtils.ts`, `eggPresets.ts`) with Vitest coverage. `nucards`, `nuconsole` and `nunav` carry `vitest`; extend those
 tests when changing their logic.
 
 The root `postcss.config.js` is the only PostCSS configuration. Vite resolves it
@@ -118,7 +118,7 @@ Treat a change to any of these as requiring a test or an explicit verifier:
 
 1. **Unknown egg** → generic banner, no throw, no broken image.
 2. **Custom banner URLs** (`[banner: https://...]` in server descriptions) → HTTPS only; reject `http:`, `javascript:`, `data:`, malformed strings.
-3. **Console filtering is non-destructive** — filtering changes the view, never the buffer or the live stream.
+3. **Console logs stay observational** — NuConsole never sends commands or power actions; the stock terminal is the only control surface. The configurable session buffer (500-line default) is session-only, resets on server change, and is never described as durable history.
 4. **`Cmd+K` context retention** — hopping servers keeps the active sub-route plus query/hash, falling back to the target server root.
 5. **Packaging hygiene** — `npm run package:all` yields valid archives in `release/`, nothing else.
 6. **NuFrame theme contract** — five tone presets, all five background presets, both density modes, all required host tokens, no `!important`/`@layer`, no stale `client.js`, and `--theme-color` equals that preset's surface-3. `npm run verify` in `packages/nuframe` enforces this.

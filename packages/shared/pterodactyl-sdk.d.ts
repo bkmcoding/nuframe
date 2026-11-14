@@ -29,6 +29,7 @@ declare module '@pterodactyl/sdk' {
 
   export interface ExtensionHttp {
     get: <T = any>(url: string, config?: Record<string, unknown>) => Promise<HttpResponse<T>>;
+    post: <T = any>(url: string, data?: unknown, config?: Record<string, unknown>) => Promise<HttpResponse<T>>;
     put: <T = any>(url: string, data?: unknown, config?: Record<string, unknown>) => Promise<HttpResponse<T>>;
   }
 
@@ -141,6 +142,95 @@ declare module '@pterodactyl/sdk' {
   }
 
   export function PanelLink(props: PanelLinkProps): React.ReactElement;
+
+  export interface PanelLocation {
+    pathname: string;
+    params?: Record<string, string>;
+    /** The panel returns parsed search values, not a query string. */
+    search?: Record<string, unknown>;
+    hash?: string;
+  }
+
+  export function usePanelLocation(): PanelLocation;
+
+  export function useCurrentServer<T = Server>(
+    select?: (server: Server) => T
+  ): T | undefined;
+
+  export const SocketEvent: {
+    readonly CONSOLE_OUTPUT: 'console output';
+    readonly STATUS: 'status';
+    readonly STATS: 'stats';
+    readonly DAEMON_MESSAGE: 'daemon message';
+    readonly DAEMON_ERROR: 'daemon error';
+    readonly INSTALL_OUTPUT: 'install output';
+    readonly INSTALL_STARTED: 'install started';
+    readonly INSTALL_COMPLETED: 'install completed';
+    readonly TRANSFER_LOGS: 'transfer logs';
+    readonly TRANSFER_STATUS: 'transfer status';
+    readonly BACKUP_COMPLETED: 'backup completed';
+    readonly BACKUP_RESTORE_COMPLETED: 'backup restore completed';
+    readonly [key: string]: string;
+  };
+
+  export function useServerWebsocketEvent(
+    event: string,
+    callback: (data: string) => void
+  ): void;
+
+  export function useServerPermission(permission: string, matchAny?: boolean): boolean;
+
+  export type ServerRunState = 'running' | 'starting' | 'stopping' | 'offline';
+
+  export interface ServerAllocationAttributes {
+    ip: string;
+    ip_alias?: string | null;
+    port: number;
+    is_default?: boolean;
+  }
+
+  export interface ServerRelationships {
+    allocations?: { data?: Array<{ attributes: ServerAllocationAttributes }> } | null;
+  }
+
+  export interface ServerAttributes {
+    uuid: string;
+    identifier: string;
+    name: string;
+    description?: string | null;
+    node?: string;
+    status?: 'installing' | 'install_failed' | 'reinstall_failed' | 'suspended' | 'restoring_backup' | null;
+    is_suspended?: boolean;
+    is_installing?: boolean;
+    is_transferring?: boolean;
+    egg_tags?: string[];
+    relationships?: ServerRelationships;
+  }
+
+  export interface Server {
+    attributes: ServerAttributes;
+  }
+
+  export interface ServerLayoutModel {
+    name: string;
+    identifier: string;
+    uuid: string;
+    internalId: number;
+    state: ServerRunState | null;
+    server: Server;
+    [key: string]: unknown;
+  }
+
+  export interface ServerLayoutViewProps {
+    model: ServerLayoutModel;
+    Default: React.ComponentType<{
+      model?: ServerLayoutModel;
+      className?: string;
+      children?: React.ReactNode;
+    }>;
+    className?: string;
+    children?: React.ReactNode;
+  }
 
   export interface ExtensionSetupContext {
     meta: ExtensionMeta;

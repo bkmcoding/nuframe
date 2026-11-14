@@ -228,6 +228,22 @@ separately and communicate through the DOM only:
   presets.
 - Every token NuCards consumes is read as `var(--nf-x, <standalone fallback>)`
   so running with the classic theme degrades rather than breaks.
+- NuConsole and NuNav use the same read-only contract: their custom properties
+  live on `.nc-root` / `.nn-root` and every NuFrame read has a standalone
+  fallback. Neither extension writes `--nf-*` on `:root` or ships Tailwind
+  preflight, so enabling them cannot reset host elements.
+
+### 5a. Server pages
+
+NuNav stays in `nav.items.after` and does not wrap the panel's server layout.
+The stock context, navigation, conflict notices, and slots remain untouched.
+NuConsole wraps `server.terminal` with Terminal and Logs tabs and keeps both
+panels mounted, so logs continue arriving while the terminal is visible. It
+uses the same surfaces, ink, severity colours, radii, and spacing, subscribes
+to the panel's console socket, keeps at most 500 lines in a session buffer,
+and labels the view `Live` only after the first socket event; otherwise it
+says `Snapshot view` or `Loading`. The stock terminal remains the only command and
+power surface.
 
 ## 6. Settings
 
@@ -274,7 +290,7 @@ silently, never throw during `setup()`.
 
 ## 7. Acceptance criteria
 
-A card or theme change ships only if all seven hold:
+A card, theme, or server-page change ships only if all eight hold:
 
 1. Six cards read as six distinct servers, not one repeated stamp.
 2. Each card resolves into two objects (identity, well) at a glance, and the
@@ -288,3 +304,6 @@ A card or theme change ships only if all seven hold:
 7. Every NuFrame preset passes the theme verifier: required host tokens,
    server-rendered attributes, `--theme-color` = surface-3, and WCAG AA text
    contrast (3:1 for charts and graphics).
+8. NuNav adds only the server switcher, and NuConsole labels its capture
+   `Live`, `Snapshot view`, or `Loading` truthfully while describing the buffer as
+   session-only.

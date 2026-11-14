@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { preserveSubRoute, filterServers, type ServerItem } from '../src/client/routeUtils';
+import { preserveSubRoute, filterServers, moveSelection, type ServerItem } from '../src/client/routeUtils';
 
 describe('routeUtils', () => {
   describe('preserveSubRoute', () => {
@@ -37,6 +37,15 @@ describe('routeUtils', () => {
     it('returns current route if targetServerId is empty', () => {
       expect(preserveSubRoute('/server/1234abcd/files', '')).toBe('/server/1234abcd/files');
       expect(preserveSubRoute('/dashboard', '')).toBe('/dashboard');
+    });
+  });
+
+  describe('moveSelection', () => {
+    it('wraps in both directions and handles an empty list', () => {
+      expect(moveSelection(0, 1, 3)).toBe(1);
+      expect(moveSelection(2, 1, 3)).toBe(0);
+      expect(moveSelection(0, -1, 3)).toBe(2);
+      expect(moveSelection(0, 1, 0)).toBe(0);
     });
   });
 

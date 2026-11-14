@@ -2,14 +2,19 @@
   "$schema": "https://pterodactyl.io/schema/extension.json",
   "id": "nunav",
   "name": "NuNav",
-  "version": "1.0.0",
-  "description": "Fast server switcher palette and cross-server hierarchy navigation for Pterodactyl 2.0",
+  "version": "1.2.1",
+  "description": "Global server switcher for Pterodactyl 2.0",
   "author": "bkmcoding",
   "license": "MIT",
   "icon": "compass",
+  "provider": "NuNav\\NuNavProvider",
+  "autoload": {
+    "NuNav\\": "server"
+  },
   "requires": {
     "panel": ">=2.0.0-dev",
-    "sdk": ">=1.0.0"
+    "sdk": ">=1.0.0",
+    "php": "^8.3"
   },
   "ui": {
     "entry": "dist/client.js",

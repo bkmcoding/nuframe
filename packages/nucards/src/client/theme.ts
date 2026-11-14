@@ -22,7 +22,7 @@ export const BACKGROUND_PRESETS = ['wash', 'grid', 'weave', 'glow', 'none'] as c
 export type Tone = (typeof TONES)[number];
 export type BackgroundPreset = (typeof BACKGROUND_PRESETS)[number];
 
-export type ArtTier = 'config' | 'egg' | 'description' | 'steam' | 'motif';
+export type ArtTier = 'bridge' | 'config' | 'egg' | 'description' | 'steam' | 'motif';
 
 export interface ArtCandidate {
   url: string;
@@ -35,6 +35,7 @@ export interface NuCardsConfig {
   art?: unknown;
   artByEgg?: unknown;
   modpack?: unknown;
+  detectByName?: unknown;
   playersProvider?: unknown;
   playersHosts?: unknown;
   playersMaxAge?: unknown;
@@ -91,6 +92,14 @@ function classifyModpackTarget(value: string): ModpackTarget | null {
   if (MODRINTH_ID.test(trimmed)) return { id: trimmed, slug: null };
   if (/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(trimmed)) return { id: null, slug: trimmed };
   return null;
+}
+
+/**
+ * Opt-in last resort. Off unless the setting is literally true, so existing
+ * installations never start searching server names after an upgrade.
+ */
+export function resolveDetectByName(): boolean {
+  return config.detectByName === true;
 }
 
 /**

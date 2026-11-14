@@ -1,7 +1,7 @@
 {
   "name": "@nupanel/nunav",
-  "version": "1.0.0",
-  "description": "Fast server switcher palette and cross-server hierarchy navigation for Pterodactyl 2.0",
+  "version": "1.2.1",
+  "description": "Global server switcher for Pterodactyl 2.0",
   "type": "module",
   "author": "bkmcoding",
   "license": "MIT",
@@ -9,7 +9,8 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && cp dist/client.css dist/nunav.css && zip -r nunav.pteroext extension.json dist README.md package.json -x \"*.DS_Store*\""
+    "test": "vitest run",
+    "package": "npm run build && cp dist/client.css dist/nunav.css && rm -f nunav.pteroext && zip -r nunav.pteroext extension.json dist README.md package.json server -x \"*.DS_Store*\""
   },
   "peerDependencies": {
     "@pterodactyl/sdk": ">=1.0.0",
@@ -25,6 +26,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
+    "happy-dom": "^21.0.4",
     "tailwindcss": "^3.4.17",
     "typescript": "^5.7.3",
     "vite": "^6.0.7",

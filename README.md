@@ -1,6 +1,6 @@
 # NuPanel Modular Suite for Pterodactyl 2.0
 
-> A modular suite of independent extensions and one optional CSS-only theme for **Pterodactyl 2.0**: global colour presets, enhanced server cards, terminal ergonomics, and cross-server fast switching.
+> A modular suite of independent extensions and one optional CSS-only theme for **Pterodactyl 2.0**: global colour presets, enhanced server cards, live console log inspection, and a global server switcher.
 
 ---
 
@@ -13,7 +13,7 @@ The NuPanel suite is built on Pterodactyl 2.0's native extension and theme engin
 - **Decoupled Cherry-Pick Modularity**: Each package is a separate workspace and `.pteroext` archive. NuFrame can be activated as the panel theme; the companion extensions can be enabled independently.
 - **Design Token Hierarchy with Standalone Fallbacks**: NuFrame maps the panel's host tokens globally and exposes the `--nf-*` contract. NuCards, NuConsole and NuNav keep local fallbacks and work with the classic theme.
 - **Shared workspace tooling**: The private `@nupanel/workspace` root owns the shared PostCSS setup and release scripts. Package manifests keep only package-local build dependencies.
-- **Scoped CSS for Extensions**: Companion bundles use `ncd-`, `nc-` and `nn-` prefixes. NuFrame is the deliberate exception: a theme stylesheet overrides host design tokens under `.dark`, without `!important`, `@layer` or host component-class selectors.
+- **Scoped CSS for Extensions**: Companion bundles use `ncd-`, `nc-` and `nn-` prefixes, scope custom properties to their own root, and disable Tailwind preflight so no host element resets leak in. NuFrame is the deliberate exception: a theme stylesheet overrides host design tokens under `.dark`, without `!important`, `@layer` or host component-class selectors.
 
 ---
 
@@ -23,8 +23,8 @@ The NuPanel suite is built on Pterodactyl 2.0's native extension and theme engin
 | :--- | :--- | :--- | :--- | :---: | :--- |
 | **[NuFrame](packages/nuframe)** | `nuframe` | Pterodactyl theme (CSS-only) | global host tokens | Yes, as a theme | Five colour presets, five card backdrops, two densities, host surfaces/text/brand/status/charts, terminal/editor/selection/scrollbars, browser-chrome colour. |
 | **[NuCards](packages/nucards)** | `nucards` | Component replacement (`dashboard.serverCard`) | `ncd-` | Yes | Responsive server cards, egg artwork, banner tags, telemetry, standalone fallbacks. |
-| **[NuConsole](packages/nuconsole)** | `nuconsole` | Slot augmentation (`server.console.toolbar`) | `nc-` | Yes | Console filters, quick commands, live log search. |
-| **[NuNav](packages/nunav)** | `nunav` | Global UI navigation | `nn-` | Yes | `Cmd+K` / `Ctrl+K` spotlight switcher and sub-route retention. |
+| **[NuConsole](packages/nuconsole)** | `nuconsole` | View layer (`server.terminal`) | `nc-` | Yes | Inline severity-colored live logs, filters, search, configurable follow/timestamps/density, and copyable reports. |
+| **[NuNav](packages/nunav)** | `nunav` | Global nav slot (`nav.items.after`) | `nn-` | Yes | Real `Cmd+K` / `Ctrl+K` switcher and sub-route retention. |
 
 NuFrame must be **enabled and activated** as a theme. Enabling it alone does not change the panel.
 
@@ -51,13 +51,18 @@ theme, NuCards keeps its per-egg `ncd-bg-*` backgrounds.
 
 ### 3. NuConsole (`packages/nuconsole`)
 
-Console toolbar with category filters, one-click commands and a live log search
-overlay, without touching the core terminal stream.
+Inline console log section below the stock terminal. It subscribes to the
+panel's existing socket, appends output to a configurable session buffer (500
+lines by default), and offers severity-colored lines, filters, search,
+follow/pause, timestamps, density, and copy formats. The stock terminal remains
+the only command and power surface.
 
 ### 4. NuNav (`packages/nunav`)
 
-Spotlight search palette with keyboard navigation and cross-server sub-route
-retention.
+Global server switcher. The palette loads the servers the account can access
+from `/api/client`, searches large fleets on the server, and preserves the
+current sub-route when switching. It is mounted from `nav.items.after` and does
+not wrap or reimplement the panel layout.
 
 ---
 
@@ -68,7 +73,7 @@ nuframe/
 ├── packages/
 │   ├── nuframe/                # CSS-only theme (@nupanel/nuframe)
 │   ├── nucards/                # Server card replacements (@nupanel/nucards)
-│   ├── nuconsole/              # Terminal ergonomics (@nupanel/nuconsole)
+│   ├── nuconsole/              # Console log observability (@nupanel/nuconsole)
 │   ├── nunav/                  # Spotlight switcher (@nupanel/nunav)
 │   └── shared/                 # Ambient TypeScript SDK types
 ├── scripts/
@@ -93,6 +98,8 @@ nuframe/
 
 ```bash
 npm install
+npm run typecheck      # all workspaces
+npm test               # all package unit tests
 npm run build:all      # build every package
 npm run package:all    # build and collect archives into release/
 node scripts/verify-workspaces.js
@@ -111,6 +118,7 @@ npm run package        # build + verify + nuframe.pteroext
 # Client extensions
 cd packages/nucards    # or nuconsole / nunav
 npm run typecheck
+npm run test
 npm run build          # writes dist/client.js
 npm run package
 ```
@@ -162,6 +170,7 @@ The extension dev watcher does not run NuFrame's PostCSS build. Rerun
 ## Verification
 
 ```bash
+npm test                            # unit tests across the workspace
 node scripts/verify-workspaces.js   # workspace shell and naming
 node scripts/verify-all-packages.js # manifests, built output and release archives
 ```

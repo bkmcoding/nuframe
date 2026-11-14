@@ -1,12 +1,16 @@
 import { describe, it, expect } from 'vitest';
 import {
+  MODPACK_PAGE_SIZE,
+  formatDownloadCount,
   isHttpsImageUrl,
   isModpackRef,
+  mergeModpackHits,
   modpackSearchUrl,
   parseAdminServers,
   parseModpackHits,
   parseModpackInput,
   parseModpackProject,
+  parseModpackSearch,
   withModrinth,
 } from '../src/client/admin/modpacks';
 
@@ -93,7 +97,33 @@ describe('modpackSearchUrl', () => {
     expect(url).toContain('query=Prominence II');
     expect(url).toContain('"project_type:modpack"');
     expect(url).toContain('index=relevance');
-    expect(url).toContain('limit=8');
+    expect(url).toContain(`limit=${MODPACK_PAGE_SIZE}`);
+    expect(url).toContain('offset=0');
+  });
+
+  it('adds loader, game-version, sort and page filters', () => {
+    const url = decodeURIComponent(
+      modpackSearchUrl('cobblemon', {
+        loader: 'fabric',
+        gameVersion: '1.20.1',
+        sort: 'downloads',
+        offset: 20,
+      })
+    );
+
+    expect(url).toContain('"categories:fabric"');
+    expect(url).toContain('"versions:1.20.1"');
+    expect(url).toContain('index=downloads');
+    expect(url).toContain('offset=20');
+  });
+
+  it('drops an unknown loader and clamps the page size', () => {
+    const url = decodeURIComponent(
+      modpackSearchUrl('pack', { loader: 'paper', limit: 500 })
+    );
+
+    expect(url).not.toContain('categories:paper');
+    expect(url).toContain('limit=100');
   });
 });
 
@@ -122,10 +152,70 @@ describe('parseModpackHits', () => {
     ]);
   });
 
+  it('keeps optional search metadata when Modrinth supplies it', () => {
+    const [hit] = parseModpackHits({
+      hits: [
+        {
+          project_id: 'aaaaaaaa',
+          slug: 'prominence-2-fabric',
+          title: 'Prominence II',
+          downloads: 123456,
+          follows: 900,
+          versions: ['1.20.1', '1.21'],
+        },
+      ],
+    });
+
+    expect(hit.downloads).toBe(123456);
+    expect(hit.follows).toBe(900);
+    expect(hit.versions).toEqual(['1.20.1', '1.21']);
+  });
+
   it('drops malformed rows instead of rendering blanks', () => {
     expect(parseModpackHits({ hits: [{ slug: 'no-id', title: 'X' }, null, { project_id: 'b' }] })).toEqual([]);
     expect(parseModpackHits({})).toEqual([]);
     expect(parseModpackHits(null)).toEqual([]);
+  });
+});
+
+describe('parseModpackSearch', () => {
+  it('returns the page total and deduplicated hits', () => {
+    const page = parseModpackSearch({
+      hits: [
+        { project_id: 'aaaaaaaa', slug: 'a', title: 'A' },
+        { project_id: 'bbbbbbbb', slug: 'b', title: 'B' },
+      ],
+      total_hits: 42,
+    });
+
+    expect(page.hits).toHaveLength(2);
+    expect(page.totalHits).toBe(42);
+  });
+});
+
+describe('mergeModpackHits', () => {
+  it('appends only projects not already shown', () => {
+    expect(
+      mergeModpackHits(
+        [{ id: 'a', slug: 'a', title: 'A', author: null, iconUrl: null }],
+        [
+          { id: 'a', slug: 'a', title: 'A', author: null, iconUrl: null },
+          { id: 'b', slug: 'b', title: 'B', author: null, iconUrl: null },
+        ]
+      )
+    ).toEqual([
+      { id: 'a', slug: 'a', title: 'A', author: null, iconUrl: null },
+      { id: 'b', slug: 'b', title: 'B', author: null, iconUrl: null },
+    ]);
+  });
+});
+
+describe('formatDownloadCount', () => {
+  it('keeps compact counts readable', () => {
+    expect(formatDownloadCount(999)).toBe('999');
+    expect(formatDownloadCount(12_400)).toBe('12.4k');
+    expect(formatDownloadCount(1_250_000)).toBe('1.3m');
+    expect(formatDownloadCount(null)).toBe('');
   });
 });
 

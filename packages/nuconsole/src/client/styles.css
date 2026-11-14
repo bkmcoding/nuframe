@@ -1,21 +1,837 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* ============================================================
+   NuConsole — live console logs
 
-/* Standalone fallback CSS custom properties in case the NuFrame theme is not active */
-:root {
-  --nu-bg-primary: #0a0c10;
-  --nu-bg-secondary: #12161f;
-  --nu-bg-card: rgba(18, 22, 31, 0.75);
-  --nu-border: rgba(255, 255, 255, 0.08);
-  --nu-border-hover: rgba(255, 255, 255, 0.16);
-  --nu-accent: #06b6d4;
-  --nu-accent-glow: rgba(6, 182, 212, 0.35);
-  --nu-text-primary: #f8fafc;
-  --nu-text-secondary: #94a3b8;
-  --nu-text-muted: #64748b;
-  --nu-status-running: #10b981;
-  --nu-status-offline: #64748b;
-  --nu-status-starting: #f59e0b;
-  --nu-status-stopping: #ef4444;
+   The surface follows the panel terminal itself: same background,
+   foreground, mono stack, ANSI severity colors, and 4.8px radius.
+   Tokens are scoped to .nc-logs; no preflight or :root overrides.
+   ============================================================ */
+
+.nc-console-stack {
+  --nc-ui-font: var(--font-sans, "IBM Plex Sans", Roboto, system-ui, sans-serif);
+
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+}
+
+/* ---------- console switcher ---------- */
+
+.nc-console-switcher {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  align-items: stretch;
+  width: 100%;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 4.8px 4.8px 0 0;
+  background: var(--terminal-background, var(--nf-surface-3, #16131a));
+  border-bottom: 1px solid color-mix(in srgb, var(--terminal-foreground, #e9e5df) 7%, transparent);
+}
+
+.nc-console-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 18px;
+  min-width: 0;
+}
+
+.nc-console-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: color-mix(in srgb, var(--terminal-foreground, #e9e5df) 52%, transparent);
+  font-family: var(--nc-ui-font, var(--font-sans, "IBM Plex Sans", Roboto, system-ui, sans-serif));
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.nc-console-tab::after {
+  position: absolute;
+  right: 0;
+  bottom: -1px;
+  left: 0;
+  height: 2px;
+  background: transparent;
+  content: "";
+}
+
+.nc-console-tab:hover {
+  color: var(--terminal-foreground, #e9e5df);
+}
+
+.nc-console-tab.is-active {
+  color: var(--terminal-foreground, #e9e5df);
+}
+
+.nc-console-tab.is-active::after {
+  background: var(--terminal-foreground, #e9e5df);
+}
+
+.nc-console-tab-count {
+  display: inline-grid;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  place-items: center;
+  border-radius: 999px;
+  font-family: var(--nc-ui-font, var(--font-sans, "IBM Plex Sans", Roboto, system-ui, sans-serif));
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.nc-console-tab-count.is-warn {
+  background: color-mix(in srgb, var(--terminal-ansi-bright-yellow, #f5dc92) 16%, transparent);
+  color: var(--terminal-ansi-bright-yellow, #f5dc92);
+}
+
+.nc-console-tab-count.is-error {
+  background: color-mix(in srgb, var(--terminal-ansi-bright-red, #ff959b) 16%, transparent);
+  color: var(--terminal-ansi-bright-red, #ff959b);
+}
+
+.nc-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.nc-console-tab:focus-visible {
+  outline: 2px solid var(--nf-accent, #92828d);
+  outline-offset: 3px;
+}
+
+.nc-console-stage {
+  --nc-console-command-height: 38px;
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nc-terminal-panel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.nc-terminal-panel > div {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.nc-log-panel {
+  position: absolute;
+  inset: 0 0 var(--nc-console-command-height);
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.nc-console-stage .nc-root.nc-logs {
+  height: 100%;
+  border-radius: 0;
+}
+
+.nc-log-panel[hidden] {
+  display: none !important;
+}
+
+/* ---------- log surface ---------- */
+
+.nc-root.nc-logs {
+  --nc-terminal-bg: var(--terminal-background, var(--nf-surface-3, #16131a));
+  --nc-terminal-fg: var(--terminal-foreground, var(--nf-ink, #e9e5df));
+  --nc-terminal-muted: color-mix(in srgb, var(--nc-terminal-fg) 56%, transparent);
+  --nc-terminal-faint: color-mix(in srgb, var(--nc-terminal-fg) 34%, transparent);
+  --nc-terminal-mono: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  --nc-accent: var(--nf-accent, #92828d);
+  --nc-sev-error: var(--terminal-ansi-bright-red, var(--terminal-ansi-red, #ff959b));
+  --nc-sev-warn: var(--terminal-ansi-bright-yellow, var(--terminal-ansi-yellow, #f5dc92));
+  --nc-sev-chat: var(--terminal-ansi-bright-green, var(--terminal-ansi-green, #b1e6ab));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  height: 420px;
+  overflow: hidden;
+  border-radius: 0 0 4.8px 4.8px;
+  background: var(--nc-terminal-bg);
+  color: var(--nc-terminal-fg);
+  font-family: var(--nc-ui-font, var(--font-sans, "IBM Plex Sans", Roboto, system-ui, sans-serif));
+}
+
+.nc-root.nc-logs *,
+.nc-root.nc-logs *::before,
+.nc-root.nc-logs *::after {
+  box-sizing: border-box;
+}
+
+.nc-root.nc-logs button,
+.nc-root.nc-logs input {
+  font-family: inherit;
+}
+
+.nc-root.nc-logs ::selection {
+  background: var(--terminal-selection, var(--nc-accent));
+  color: var(--terminal-selection-foreground, var(--nc-terminal-bg));
+}
+
+/* ---------- status and actions ---------- */
+
+.nc-log-toolbar {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  min-height: 40px;
+  padding: 0 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 6%, transparent);
+}
+
+.nc-log-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  color: var(--nc-terminal-muted);
+  font-size: 12px;
+  line-height: 1.3;
+}
+
+.nc-log-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--nc-terminal-faint);
+}
+
+.nc-log-dot-live {
+  background: var(--nc-sev-chat);
+}
+
+.nc-log-dot-error {
+  background: var(--nc-sev-error);
+}
+
+.nc-log-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-left: auto;
+}
+
+.nc-log-options {
+  flex: none;
+}
+
+.nc-log-options-trigger {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 3px;
+  color: var(--nc-terminal-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+  list-style: none;
+}
+
+.nc-log-options-trigger::-webkit-details-marker {
+  display: none;
+}
+
+.nc-log-options-trigger:hover,
+.nc-log-options[open] .nc-log-options-trigger {
+  color: var(--nc-terminal-fg);
+}
+
+.nc-log-options-panel {
+  position: absolute;
+  top: calc(100% + 2px);
+  right: 14px;
+  z-index: 5;
+  display: grid;
+  gap: 4px;
+  width: 236px;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 14%, transparent);
+  border-radius: 4.8px;
+  background: var(--nc-terminal-bg);
+  box-shadow: 0 8px 24px color-mix(in srgb, #000 28%, transparent);
+}
+
+.nc-log-option {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  color: var(--nc-terminal-fg);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.nc-log-option input[type="checkbox"] {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--nc-accent);
+  cursor: pointer;
+}
+
+.nc-log-option-select {
+  justify-content: space-between;
+}
+
+.nc-log-option select {
+  min-width: 108px;
+  max-width: 124px;
+  min-height: 26px;
+  margin: 0;
+  padding: 2px 4px;
+  border: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 18%, transparent);
+  border-radius: 3px;
+  background: var(--nc-terminal-bg);
+  color: var(--nc-terminal-fg);
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.nc-label-short {
+  display: none;
+}
+
+.nc-link-button {
+  min-height: 32px;
+  margin: 0;
+  padding: 5px 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--nc-terminal-muted);
+  font-size: 12px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.nc-link-button:hover:not(:disabled) {
+  color: var(--nc-terminal-fg);
+}
+
+.nc-link-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* ---------- filters and search ---------- */
+
+.nc-log-controls {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 8px 14px;
+  border-bottom: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 6%, transparent);
+}
+
+.nc-log-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.nc-log-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: var(--nc-terminal-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.nc-log-tab::after {
+  position: absolute;
+  top: calc(50% + 9px);
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: transparent;
+  content: "";
+}
+
+.nc-log-tab.is-active::after {
+  background: var(--terminal-foreground, var(--nc-terminal-fg));
+}
+
+.nc-log-tab:hover {
+  color: var(--nc-terminal-fg);
+}
+
+.nc-log-tab.is-active {
+  color: var(--nc-terminal-fg);
+}
+
+.nc-log-tab span {
+  color: var(--nc-terminal-muted);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.nc-log-tab.is-active span {
+  color: var(--nc-terminal-fg);
+}
+
+.nc-log-search {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 1 1 190px;
+  min-width: 150px;
+  max-width: 280px;
+  height: 36px;
+  padding: 0 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 16%, transparent);
+  color: var(--nc-terminal-muted);
+}
+
+.nc-log-search:focus-within {
+  border-bottom-color: var(--terminal-foreground, var(--nc-terminal-fg));
+  color: var(--nc-terminal-fg);
+}
+
+.nc-log-search > svg {
+  width: 13px;
+  height: 13px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.nc-log-search input {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--nc-terminal-fg);
+  font-size: 12px;
+}
+
+.nc-log-search input::placeholder {
+  color: var(--nc-terminal-muted);
+}
+
+.nc-log-search input:focus-visible {
+  outline: 2px solid var(--nc-accent);
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.nc-log-search button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--nc-terminal-faint);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.nc-log-search button:hover {
+  color: var(--nc-terminal-fg);
+}
+
+/* ---------- log body ---------- */
+
+.nc-log-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px 0 0;
+  scrollbar-color: color-mix(in srgb, var(--nc-terminal-fg) 22%, transparent) transparent;
+}
+
+.nc-log-list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.nc-log-line {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 10px;
+  padding: 2px 14px;
+  color: var(--nc-terminal-fg);
+  font-family: var(--nc-terminal-mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.nc-log-line.has-time {
+  grid-template-columns: 30px 64px minmax(0, 1fr);
+}
+
+.nc-log-time {
+  color: var(--nc-terminal-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+  text-align: right;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.nc-root.nc-logs[data-density="compact"] .nc-log-line {
+  padding-block: 0;
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.nc-root.nc-logs[data-density="compact"] .nc-log-tail-note {
+  padding-top: 6px;
+}
+
+.nc-log-line:hover {
+  background: color-mix(in srgb, var(--nc-terminal-fg) 4%, transparent);
+}
+
+.nc-log-line.is-continuation {
+  padding-top: 0;
+  padding-bottom: 0;
+}
+
+.nc-log-line.is-continuation .nc-log-text {
+  padding-left: 8px;
+  border-left: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 14%, transparent);
+  color: var(--nc-terminal-muted);
+}
+
+.nc-log-number {
+  color: var(--nc-terminal-faint);
+  font-size: 10.5px;
+  font-variant-numeric: tabular-nums;
+  line-height: inherit;
+  text-align: right;
+  user-select: none;
+}
+
+.nc-log-tail-note {
+  margin: 0;
+  padding: 10px 14px 2px 46px;
+  color: var(--nc-terminal-faint);
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.nc-log-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.nc-log-text mark {
+  padding: 0 1px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--nc-accent) 38%, transparent);
+  color: var(--nc-terminal-fg);
+}
+
+/* Severity is carried by text color and a quiet row wash, not a stripe. */
+.nc-log-chat .nc-log-text {
+  color: var(--nc-sev-chat);
+}
+
+.nc-log-warn {
+  background: color-mix(in srgb, var(--nc-sev-warn) 7%, transparent);
+}
+
+.nc-log-warn .nc-log-text {
+  color: var(--nc-sev-warn);
+}
+
+.nc-log-error {
+  background: color-mix(in srgb, var(--nc-sev-error) 8%, transparent);
+}
+
+.nc-log-error .nc-log-text {
+  color: var(--nc-sev-error);
+}
+
+.nc-state {
+  display: grid;
+  gap: 7px;
+  place-items: center;
+  min-height: 240px;
+  padding: 28px 18px;
+  color: var(--nc-terminal-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.nc-state strong {
+  color: var(--nc-terminal-fg);
+  font-size: 12.5px;
+  font-weight: 550;
+}
+
+.nc-state-error,
+.nc-state-error strong {
+  color: var(--nc-sev-error);
+}
+
+.nc-new-lines {
+  position: absolute;
+  bottom: 40px;
+  left: 50%;
+  z-index: 2;
+  transform: translateX(-50%);
+  min-height: 26px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 4.8px;
+  background: color-mix(in srgb, var(--nc-accent) 66%, var(--nc-terminal-bg));
+  color: var(--terminal-selection-foreground, var(--nc-terminal-bg));
+  font-size: 11px;
+  font-weight: 550;
+  cursor: pointer;
+}
+
+.nc-new-lines:hover {
+  background: color-mix(in srgb, var(--nc-accent) 78%, var(--nc-terminal-bg));
+}
+
+.nc-spinner {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  border: 1.5px solid color-mix(in srgb, var(--nc-terminal-fg) 24%, transparent);
+  border-top-color: var(--nc-accent);
+  border-radius: 50%;
+  animation: nc-spin 700ms linear infinite;
+}
+
+@keyframes nc-spin {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nc-spinner {
+    animation: none;
+    border-color: var(--nc-accent);
+  }
+}
+
+/* ---------- footer ---------- */
+
+.nc-logs-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  min-height: 30px;
+  padding: 0 14px;
+  border-top: 1px solid color-mix(in srgb, var(--nc-terminal-fg) 6%, transparent);
+  color: var(--nc-terminal-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.nc-logs-foot > span:last-child {
+  margin-left: auto;
+}
+
+/* ---------- focus ---------- */
+
+.nc-log-tab:focus-visible,
+.nc-log-search button:focus-visible,
+.nc-link-button:focus-visible,
+.nc-log-options-trigger:focus-visible,
+.nc-log-option input:focus-visible,
+.nc-log-option select:focus-visible,
+.nc-new-lines:focus-visible {
+  outline: 2px solid var(--nc-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 640px) {
+  .nc-console-switcher,
+  .nc-log-panel {
+    width: calc(100% + 2rem);
+    margin-inline: -1rem;
+    border-radius: 0;
+  }
+
+  .nc-console-switcher {
+    height: 44px;
+    padding-inline: 16px;
+  }
+
+  .nc-console-tab {
+    min-height: 44px;
+    font-size: 13px;
+  }
+
+  .nc-console-tab-count {
+    min-width: 18px;
+    height: 18px;
+    font-size: 11px;
+  }
+
+  .nc-root.nc-logs {
+    height: 380px;
+    border-radius: 0;
+  }
+
+  .nc-log-toolbar,
+  .nc-log-controls,
+  .nc-logs-foot,
+  .nc-log-line,
+  .nc-log-tail-note {
+    padding-inline: 16px;
+  }
+
+  .nc-log-status,
+  .nc-link-button,
+  .nc-log-tab,
+  .nc-log-search input,
+  .nc-logs-foot,
+  .nc-log-line,
+  .nc-log-tail-note {
+    font-size: 12.5px;
+  }
+
+  .nc-log-number {
+    font-size: 11px;
+  }
+
+  .nc-log-tab span {
+    font-size: 11.5px;
+  }
+
+  .nc-log-search {
+    flex-basis: 100%;
+    height: 44px;
+    max-width: none;
+  }
+
+  .nc-log-search button {
+    width: 44px;
+    height: 44px;
+  }
+
+  .nc-log-toolbar {
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px 12px;
+    min-height: 48px;
+    padding-block: 0;
+  }
+
+  .nc-link-button {
+    min-height: 44px;
+  }
+
+  .nc-log-tab {
+    min-height: 44px;
+    padding: 8px 0;
+  }
+
+  .nc-log-controls {
+    padding-block: 6px;
+  }
+
+  .nc-log-actions {
+    gap: 4px 8px;
+    margin-left: auto;
+  }
+
+  .nc-log-options-trigger {
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .nc-log-options-panel {
+    right: 16px;
+    width: min(250px, calc(100vw - 32px));
+  }
+
+  .nc-label-wide {
+    display: none;
+  }
+
+  .nc-label-short {
+    display: inline;
+  }
+
+  .nc-log-option {
+    min-height: 40px;
+  }
+
+  .nc-log-line.has-time {
+    grid-template-columns: 24px 58px minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .nc-logs-foot > span:last-child {
+    width: 100%;
+    margin-left: 0;
+  }
 }

@@ -2,10 +2,13 @@
  * Last-resort Modrinth lookup for eggs the curated map does not know.
  *
  * Deliberately conservative: a wrong pack tile is worse than no tile, so a
- * result is accepted only when EVERY meaningful word of the egg name appears
- * in one candidate's title AND no second candidate qualifies the same way.
+ * result is accepted only when EVERY meaningful word of the query appears in
+ * one candidate's title AND no second candidate qualifies the same way.
  * Partial matches, loader-only names ("Fabric"), server platforms ("Paper")
  * and translated duplicates all return null, leaving the seeded cover.
+ *
+ * Server names are a weaker signal than egg names, so that path is opt-in and
+ * additionally rejects a single-word match shorter than seven characters.
  *
  * The curated map in `modpackSlugs.ts` always wins; this runs only after it
  * produced nothing.
@@ -20,12 +23,14 @@ interface SearchCandidate {
 }
 
 const CACHE_PREFIX = 'nucards:modpack-search:';
+const NAME_CACHE_PREFIX = 'nucards:modpack-name-search:';
 const HIT_TTL_MS = 24 * 60 * 60 * 1000;
 const MISS_TTL_MS = 10 * 60 * 1000;
 const REQUEST_TIMEOUT_MS = 3000;
 const MIN_QUERY_LENGTH = 4;
+const NAME_SINGLE_TOKEN_MIN_LENGTH = 7;
 
-/** Words that identify packaging, not a pack. */
+/** Words that identify packaging or a community, not a pack. */
 const NOISE = new Set([
   'fabric',
   'forge',
@@ -47,6 +52,19 @@ const NOISE = new Set([
   'and',
   'of',
   'for',
+  'smp',
+  'network',
+  'community',
+  'survival',
+  'modded',
+  'hosted',
+  'realm',
+  'public',
+  'private',
+  'lobby',
+  'hub',
+  'gaming',
+  'games',
 ]);
 
 /**
@@ -110,13 +128,24 @@ export function isSearchableQuery(query: string): boolean {
 /**
  * Accept only when exactly one candidate contains every query word.
  * An exact title breaks a tie; any other tie is rejected.
+ *
+ * `singleTokenMinLength` is for weak sources such as a server name: "Atlas"
+ * can be a complete server name, but it is not enough evidence to choose art.
  */
 export function pickConfidentMatch(
   query: string,
-  candidates: readonly SearchCandidate[]
+  candidates: readonly SearchCandidate[],
+  options: { singleTokenMinLength?: number } = {}
 ): ModpackRef | null {
   const wanted = tokens(query);
   if (wanted.length === 0) return null;
+  if (
+    wanted.length === 1 &&
+    options.singleTokenMinLength !== undefined &&
+    wanted[0].length < options.singleTokenMinLength
+  ) {
+    return null;
+  }
 
   const full = candidates.filter((candidate) => {
     const have = new Set(tokens(candidate.title));
@@ -144,7 +173,7 @@ interface CacheEntry {
 
 function readCache(key: string): CacheEntry | null {
   try {
-    const raw = sessionStorage.getItem(CACHE_PREFIX + key);
+    const raw = sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as CacheEntry;
     return typeof parsed?.fetchedAt === 'number' ? parsed : null;
@@ -155,13 +184,17 @@ function readCache(key: string): CacheEntry | null {
 
 function writeCache(key: string, entry: CacheEntry): void {
   try {
-    sessionStorage.setItem(CACHE_PREFIX + key, JSON.stringify(entry));
+    sessionStorage.setItem(key, JSON.stringify(entry));
   } catch {
     /* non-fatal */
   }
 }
 
-async function search(query: string, fetchImpl: typeof fetch): Promise<ModpackRef | null> {
+async function search(
+  query: string,
+  fetchImpl: typeof fetch,
+  options: { singleTokenMinLength?: number } = {}
+): Promise<ModpackRef | null> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
@@ -191,7 +224,7 @@ async function search(query: string, fetchImpl: typeof fetch): Promise<ModpackRe
       return [{ id, slug, title }];
     });
 
-    return pickConfidentMatch(query, candidates);
+    return pickConfidentMatch(query, candidates, options);
   } catch {
     return null;
   } finally {
@@ -199,18 +232,22 @@ async function search(query: string, fetchImpl: typeof fetch): Promise<ModpackRe
   }
 }
 
+interface LookupOptions {
+  cachePrefix: string;
+  singleTokenMinLength?: number;
+}
+
 /**
  * Cached search: a hit lasts a day, a miss ten minutes so a newly published
- * pack can appear without hammering Modrinth.
+ * pack can appear without hammering Modrinth. Egg and server-name searches use
+ * separate cache prefixes so the weaker source can never reuse a looser hit.
  */
-export async function findModpackByEgg(
-  eggName?: string,
-  fetchImpl: typeof fetch = fetch
+async function findModpack(
+  query: string,
+  fetchImpl: typeof fetch,
+  options: LookupOptions
 ): Promise<ModpackRef | null> {
-  const query = eggName?.trim() ?? '';
-  if (!isSearchableQuery(query)) return null;
-
-  const key = normalize(query);
+  const key = options.cachePrefix + normalize(query);
   const cached = readCache(key);
   if (cached) {
     const ttl = cached.ref ? HIT_TTL_MS : MISS_TTL_MS;
@@ -221,7 +258,7 @@ export async function findModpackByEgg(
   if (pending) return pending;
 
   const promise = (async () => {
-    const match = await search(query, fetchImpl);
+    const match = await search(query, fetchImpl, options);
     writeCache(key, { ref: match, fetchedAt: Date.now() });
     return match;
   })().finally(() => {
@@ -232,13 +269,48 @@ export async function findModpackByEgg(
   return promise;
 }
 
+export async function findModpackByEgg(
+  eggName?: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<ModpackRef | null> {
+  const query = eggName?.trim() ?? '';
+  if (!isSearchableQuery(query)) return null;
+  return findModpack(query, fetchImpl, { cachePrefix: CACHE_PREFIX });
+}
+
+/**
+ * Opt-in fallback for a server name after config, tags, bundled map and egg
+ * search have all failed. Weak single words are rejected by design.
+ */
+export async function findModpackByName(
+  serverName?: string,
+  fetchImpl: typeof fetch = fetch
+): Promise<ModpackRef | null> {
+  const query = serverName?.trim() ?? '';
+  if (!isSearchableQuery(query)) return null;
+
+  // Reject before the request: a short single word such as "Atlas" is not
+  // evidence even if Modrinth happens to return exactly one project.
+  const queryTokens = tokens(query);
+  if (queryTokens.length === 1 && queryTokens[0].length < NAME_SINGLE_TOKEN_MIN_LENGTH) {
+    return null;
+  }
+
+  return findModpack(query, fetchImpl, {
+    cachePrefix: NAME_CACHE_PREFIX,
+    singleTokenMinLength: NAME_SINGLE_TOKEN_MIN_LENGTH,
+  });
+}
+
 /** Test seam: clears every cached search outcome. */
 export function clearModpackSearchCache(): void {
   inflight.clear();
   try {
     for (let index = sessionStorage.length - 1; index >= 0; index -= 1) {
       const key = sessionStorage.key(index);
-      if (key?.startsWith(CACHE_PREFIX)) sessionStorage.removeItem(key);
+      if (key?.startsWith(CACHE_PREFIX) || key?.startsWith(NAME_CACHE_PREFIX)) {
+        sessionStorage.removeItem(key);
+      }
     }
   } catch {
     /* storage unavailable */

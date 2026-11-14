@@ -1,30 +1,533 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* ============================================================
+   NuNav — global server switcher
 
-/* Standalone fallback CSS custom properties in case the NuFrame theme is not active */
-:root {
-  --nu-bg-primary: #0a0c10;
-  --nu-bg-secondary: #12161f;
-  --nu-bg-card: rgba(18, 22, 31, 0.75);
-  --nu-border: rgba(255, 255, 255, 0.08);
-  --nu-border-hover: rgba(255, 255, 255, 0.16);
-  --nu-accent: #06b6d4;
-  --nu-accent-glow: rgba(6, 182, 212, 0.35);
-  --nu-text-primary: #f8fafc;
-  --nu-text-secondary: #94a3b8;
-  --nu-text-muted: #64748b;
-  --nu-status-running: #10b981;
-  --nu-status-offline: #64748b;
-  --nu-status-starting: #f59e0b;
-  --nu-status-stopping: #ef4444;
+   Tokens are scoped to .nn-root and read NuFrame with standalone
+   fallbacks. No preflight, host element resets, or :root overrides.
+   ============================================================ */
 
-  /* NuFrame token fallbacks */
-  --nf-bg-glass: rgba(18, 24, 38, 0.85);
-  --nf-glass-blur: 16px;
-  --nf-radius-md: 8px;
-  --nf-radius-lg: 12px;
-  --nf-border-subtle: rgba(255, 255, 255, 0.08);
-  --nf-accent: #06b6d4;
-  --nf-accent-glow: rgba(6, 182, 212, 0.35);
+.nn-root {
+  --nn-surface-1: var(--nf-surface-1, #1b181e);
+  --nn-surface-2: var(--nf-surface-2, #221e25);
+  --nn-surface-3: var(--nf-surface-3, #16131a);
+  --nn-ink: var(--nf-ink, #e9e5df);
+  --nn-ink-muted: var(--nf-ink-muted, #a29b94);
+  --nn-ink-faint: var(--nf-ink-faint, #6f6a65);
+  --nn-accent: var(--nf-accent, #92828d);
+  --nn-status-running: var(--nf-status-running, #83a888);
+  --nn-status-starting: var(--nf-status-starting, #c2a173);
+  --nn-status-stopping: var(--nf-status-stopping, #b58585);
+  --nn-status-offline: var(--nf-status-offline, #7b7671);
+  --nn-radius-card: var(--nf-radius-card, 16px);
+  --nn-radius-well: var(--nf-radius-well, 12px);
+  --nn-radius-control: var(--nf-radius-control, 10px);
+  --nn-font: var(--nf-font, "Geist", system-ui, -apple-system, "Segoe UI", sans-serif);
+  color: var(--nn-ink);
+  font-family: var(--nn-font);
+}
+
+.nn-root *,
+.nn-root *::before,
+.nn-root *::after {
+  box-sizing: border-box;
+}
+
+.nn-trigger,
+.nn-switch,
+.nn-icon-button,
+.nn-link-button,
+.nn-option,
+.nn-favorite-button,
+.nn-search input {
+  font-family: inherit;
+}
+
+.nn-nav-root {
+  display: inline-flex;
+  align-items: center;
+}
+
+.nn-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 32px;
+  padding: 0 9px;
+  border: 0;
+  border-radius: var(--nn-radius-control);
+  background: color-mix(in srgb, var(--nn-ink) 7%, transparent);
+  color: var(--nn-ink-muted);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.nn-trigger:hover {
+  background: color-mix(in srgb, var(--nn-ink) 12%, transparent);
+  color: var(--nn-ink);
+}
+
+.nn-trigger:focus-visible,
+.nn-icon-button:focus-visible,
+.nn-switch:focus-visible,
+.nn-option:focus-visible,
+.nn-favorite-button:focus-visible,
+.nn-link-button:focus-visible {
+  outline: 2px solid var(--nn-accent);
+  outline-offset: 2px;
+}
+
+.nn-trigger svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex: none;
+}
+
+.nn-trigger kbd {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nn-ink) 8%, transparent);
+  color: var(--nn-ink-faint);
+  font-family: inherit;
+  font-size: 9.5px;
+  font-weight: 500;
+  line-height: 1.4;
+}
+
+/* ---------- palette ---------- */
+
+.nn-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: start center;
+  padding: clamp(20px, 10vh, 110px) 16px 20px;
+  background: rgba(10, 8, 12, 0.7);
+}
+
+.nn-dialog {
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: min(620px, 86vh);
+  overflow: hidden;
+  border-radius: var(--nn-radius-card);
+  background: var(--nn-surface-1);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.055),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.035),
+    0 28px 70px rgba(0, 0, 0, 0.52);
+  color: var(--nn-ink);
+}
+
+.nn-dialog-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 18px 20px 12px;
+}
+
+.nn-kicker {
+  margin: 0 0 3px;
+  color: var(--nn-ink-faint);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+.nn-dialog-head h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+}
+
+.nn-icon-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--nn-radius-control);
+  background: transparent;
+  color: var(--nn-ink-faint);
+  cursor: pointer;
+}
+
+.nn-icon-button:hover {
+  background: color-mix(in srgb, var(--nn-ink) 8%, transparent);
+  color: var(--nn-ink);
+}
+
+.nn-icon-button svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+}
+
+.nn-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 20px 12px;
+  padding: 10px 12px;
+  border-radius: var(--nn-radius-well);
+  background: var(--nn-surface-3);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nn-ink) 7%, transparent);
+  color: var(--nn-ink-faint);
+}
+
+.nn-search > svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.48;
+  stroke-linecap: round;
+}
+
+.nn-search input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--nn-ink);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.nn-search input::placeholder {
+  color: var(--nn-ink-faint);
+}
+
+.nn-spinner {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  border: 1.5px solid color-mix(in srgb, var(--nn-ink-faint) 35%, transparent);
+  border-top-color: var(--nn-accent);
+  border-radius: 50%;
+  animation: nn-spin 700ms linear infinite;
+}
+
+@keyframes nn-spin {
+  to { transform: rotate(360deg); }
+}
+
+.nn-list {
+  min-height: 112px;
+  padding: 0 8px 10px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.nn-section-label {
+  padding: 12px 10px 5px;
+  color: var(--nn-ink-faint);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+.nn-option-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  width: 100%;
+}
+
+.nn-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: var(--nn-radius-well);
+  background: transparent;
+  color: var(--nn-ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.nn-option-wash {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0.16;
+  pointer-events: none;
+}
+
+.nn-option > :not(.nn-option-wash) {
+  position: relative;
+  z-index: 1;
+}
+
+.nn-option-row:hover .nn-option:not(.is-active) {
+  background: color-mix(in srgb, var(--nn-ink) 4%, transparent);
+}
+
+.nn-option.is-active {
+  background: color-mix(in srgb, var(--nn-accent) 13%, var(--nn-surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--nn-accent) 22%, transparent);
+}
+
+.nn-favorite-button {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--nn-ink-faint);
+  opacity: 0.5;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, opacity 140ms ease;
+}
+
+.nn-option-row:hover .nn-favorite-button,
+.nn-option-row.is-active .nn-favorite-button,
+.nn-favorite-button:focus-visible {
+  opacity: 1;
+}
+
+.nn-favorite-button:hover {
+  background: color-mix(in srgb, var(--nn-ink) 8%, transparent);
+  color: var(--nn-ink);
+  opacity: 1;
+}
+
+.nn-favorite-button svg {
+  width: 15px;
+  height: 15px;
+  fill: transparent;
+  stroke: currentColor;
+  stroke-width: 1.35;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.nn-favorite-button.is-favorite {
+  color: var(--nn-status-starting);
+  opacity: 1;
+}
+
+.nn-favorite-button.is-favorite svg {
+  fill: currentColor;
+}
+
+.nn-option-mark {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  overflow: hidden;
+  border-radius: calc(var(--nn-radius-control) - 1px);
+  background: color-mix(in srgb, var(--nn-accent) 18%, transparent);
+  color: color-mix(in srgb, var(--nn-accent) 90%, white);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nn-option-mark-art {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.nn-option-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  flex: 1;
+}
+
+.nn-option-name {
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 550;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nn-option-meta {
+  overflow: hidden;
+  color: var(--nn-ink-faint);
+  font-size: 11.5px;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nn-status {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nn-status-offline) 15%, var(--nn-surface-2));
+  color: var(--nn-status-offline);
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.nn-status-running { background: color-mix(in srgb, var(--nn-status-running) 15%, var(--nn-surface-2)); color: var(--nn-status-running); }
+.nn-status-starting { background: color-mix(in srgb, var(--nn-status-starting) 15%, var(--nn-surface-2)); color: var(--nn-status-starting); }
+.nn-status-stopping { background: color-mix(in srgb, var(--nn-status-stopping) 15%, var(--nn-surface-2)); color: var(--nn-status-stopping); }
+.nn-status-offline { background: color-mix(in srgb, var(--nn-status-offline) 15%, var(--nn-surface-2)); color: var(--nn-status-offline); }
+.nn-status-suspended { background: color-mix(in srgb, var(--nn-status-stopping) 15%, var(--nn-surface-2)); color: var(--nn-status-stopping); }
+.nn-status-neutral { background: color-mix(in srgb, var(--nn-ink-faint) 15%, var(--nn-surface-2)); color: var(--nn-ink-muted); }
+
+.nn-option-status {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--nn-status-offline);
+  opacity: 0.55;
+}
+
+.nn-state {
+  display: grid;
+  gap: 5px;
+  place-items: center;
+  min-height: 116px;
+  padding: 22px 18px;
+  color: var(--nn-ink-muted);
+  font-size: 12.5px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.nn-state strong {
+  color: var(--nn-ink);
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
+.nn-state-error {
+  color: var(--nn-status-stopping);
+}
+
+.nn-state-error strong {
+  color: var(--nn-status-stopping);
+}
+
+.nn-link-button {
+  margin-top: 4px;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--nn-ink) 9%, transparent);
+  color: var(--nn-ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.nn-link-button:hover {
+  background: color-mix(in srgb, var(--nn-ink) 14%, transparent);
+}
+
+.nn-dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 20px;
+  border-top: 1px solid color-mix(in srgb, var(--nn-ink) 8%, transparent);
+  color: var(--nn-ink-faint);
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.nn-hints {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.nn-dialog-foot kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 17px;
+  height: 17px;
+  margin-right: 2px;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nn-ink) 8%, transparent);
+  color: var(--nn-ink-muted);
+  font-family: inherit;
+  font-size: 10px;
+  line-height: 1;
+}
+
+@media (max-width: 620px) {
+  .nn-overlay {
+    padding: 12px;
+  }
+
+  .nn-dialog {
+    max-height: 92vh;
+  }
+
+  .nn-dialog-head,
+  .nn-search {
+    margin-inline: 14px;
+  }
+
+  .nn-dialog-head {
+    padding-inline: 14px;
+  }
+
+  .nn-dialog-foot {
+    padding-inline: 14px;
+  }
+
+  .nn-hints {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nn-trigger,
+  .nn-favorite-button {
+    transition: none;
+  }
+
+  .nn-spinner {
+    animation-duration: 1800ms;
+  }
 }

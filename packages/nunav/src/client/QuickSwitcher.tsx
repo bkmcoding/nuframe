@@ -1,372 +1,674 @@
-import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { preserveSubRoute, filterServers, type ServerItem } from './routeUtils';
+import {
+  useCallback,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from 'react';
+import { createPortal } from 'react-dom';
+import {
+  filterServers,
+  moveSelection,
+  preserveSubRoute,
+  type ServerItem,
+} from './routeUtils';
+import { contextInitial, statusTone } from './serverModel';
+import { QUICK_SWITCHER_OPEN_EVENT } from './quickSwitcherBus';
+import { useSharedVisuals, type SharedServerVisual } from './visuals';
+import {
+  readFavorites,
+  readRecents,
+  recordRecent,
+  serverKey,
+  toggleFavorite,
+  writeFavorites,
+  writeRecents,
+  type FavoriteServer,
+  type RecentServer,
+} from './preferences';
+import {
+  buildServerSections,
+  splitOfflineServers,
+  sortServers,
+} from './serverOrder';
+import {
+  DEFAULT_SHORTCUT,
+  detectMacPlatform,
+  matchesShortcut,
+  parseShortcut,
+  shortcutLabel,
+} from './shortcuts';
+import {
+  resolveNuNavSettings,
+  type NuNavSettings,
+} from './settings';
 
 export interface QuickSwitcherProps {
   isOpen?: boolean;
   onOpenChange?: (open: boolean) => void;
   servers?: ServerItem[];
+  loading?: boolean;
+  error?: string | null;
+  total?: number;
+  isLargeFleet?: boolean;
+  onQueryChange?: (query: string) => void;
+  onRetry?: () => void;
   currentPath?: string;
-  onSelectServer?: (server: ServerItem, targetPath: string) => void;
+  onSelectServer?: (server: ServerItem) => void;
   showTrigger?: boolean;
-  className?: string;
+  settings?: NuNavSettings;
 }
 
-const DEFAULT_SERVERS: ServerItem[] = [
-  {
-    uuid: '1a2b3c4d-0001-4444-8888-000000000001',
-    identifier: '1a2b3c4d',
-    name: 'Production BungeeCord',
-    description: 'Global proxy gateway and authentication router',
-    node: 'us-east-1',
-    ip: '198.51.100.10',
-    port: 25577,
-    status: 'running',
-  },
-  {
-    uuid: '2b3c4d5e-0002-4444-8888-000000000002',
-    identifier: '2b3c4d5e',
-    name: 'Survival SMP (Paper 1.20.4)',
-    description: 'Community survival world with grief prevention',
-    node: 'us-east-1',
-    ip: '198.51.100.11',
-    port: 25565,
-    status: 'running',
-  },
-  {
-    uuid: '3c4d5e6f-0003-4444-8888-000000000003',
-    identifier: '3c4d5e6f',
-    name: 'Creative Build Arena',
-    description: 'PlotSquared building world and staging',
-    node: 'us-central-2',
-    ip: '198.51.100.12',
-    port: 25566,
-    status: 'offline',
-  },
-  {
-    uuid: '4d5e6f7a-0004-4444-8888-000000000004',
-    identifier: '4d5e6f7a',
-    name: 'Rust Experimental Wipe',
-    description: 'Bi-weekly 2x vanilla procedural map',
-    node: 'eu-west-1',
-    ip: '198.51.100.20',
-    port: 28015,
-    status: 'starting',
-  },
-];
+const STATUS_LABELS: Record<string, string> = {
+  running: 'Running',
+  starting: 'Starting',
+  stopping: 'Stopping',
+  offline: 'Offline',
+  suspended: 'Suspended',
+  installing: 'Installing',
+  install_failed: 'Install failed',
+  reinstall_failed: 'Reinstall failed',
+  restoring_backup: 'Restoring',
+  unknown: 'Unknown',
+};
 
-export const QuickSwitcher: React.FC<QuickSwitcherProps> = ({
-  isOpen: controlledIsOpen,
+function RowVisual({
+  server,
+  visual,
+}: {
+  server: ServerItem;
+  visual?: SharedServerVisual;
+}) {
+  const [artIndex, setArtIndex] = useState(0);
+  const [iconFailed, setIconFailed] = useState(false);
+
+  useEffect(() => {
+    setArtIndex(0);
+    setIconFailed(false);
+  }, [visual?.revision]);
+
+  const candidate = visual?.background?.candidates?.[artIndex];
+  const iconUrl = visual?.icon?.url;
+
+  return (
+    <>
+      {candidate ? (
+        <img
+          className="nn-option-wash"
+          src={candidate.url}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+          aria-hidden="true"
+          onError={() => setArtIndex((index) => index + 1)}
+        />
+      ) : null}
+      <span className="nn-option-mark" aria-hidden="true">
+        {iconUrl && !iconFailed ? (
+          <img
+            className="nn-option-mark-art"
+            src={iconUrl}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            onError={() => setIconFailed(true)}
+          />
+        ) : (
+          contextInitial(server.name)
+        )}
+      </span>
+    </>
+  );
+}
+
+function serverMeta(server: ServerItem): string {
+  const parts = [
+    server.identifier,
+    server.node,
+    server.ip && server.port ? `${server.ip}:${server.port}` : null,
+  ];
+  return parts.filter((part): part is string => typeof part === 'string' && part.length > 0).join(' · ');
+}
+
+/** Copy for the palette's empty/error body, kept pure for unit coverage. */
+export function quickSwitcherEmptyState(
+  hasServers: boolean,
+  query: string,
+  hiddenOffline = 0
+): { title: string; detail: string } {
+  const searching = query.trim().length > 0;
+
+  if (hiddenOffline > 0) {
+    return {
+      title: searching ? 'No matching online servers' : 'All servers are hidden',
+      detail: `${hiddenOffline} offline ${
+        hiddenOffline === 1 ? 'server is' : 'servers are'
+      } hidden by the “Show offline servers” setting.`,
+    };
+  }
+
+  if (hasServers) {
+    return {
+      title: 'No matching servers',
+      detail: 'Try another name, node, or address.',
+    };
+  }
+
+  if (searching) {
+    return {
+      title: 'No matching servers',
+      detail: 'No accessible server matches this search.',
+    };
+  }
+
+  return {
+    title: 'No servers available',
+    detail: 'Your panel account does not have access to any servers yet.',
+  };
+}
+
+export function resolveServerDestination(currentPath: string, server: ServerItem): string {
+  return preserveSubRoute(currentPath, server.identifier);
+}
+
+export default function QuickSwitcher({
+  isOpen,
   onOpenChange,
-  servers = DEFAULT_SERVERS,
+  servers = [],
+  loading = false,
+  error = null,
+  total = 0,
+  isLargeFleet = false,
+  onQueryChange,
+  onRetry,
   currentPath,
   onSelectServer,
   showTrigger = true,
-  className = '',
-}) => {
-  const [uncontrolledIsOpen, setUncontrolledIsOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [selectedIndex, setSelectedIndex] = useState(0);
+  settings: providedSettings,
+}: QuickSwitcherProps) {
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(false);
+  const open = isOpen ?? uncontrolledOpen;
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState(0);
+  const [favorites, setFavorites] = useState<FavoriteServer[]>(readFavorites);
+  const [recents, setRecents] = useState<RecentServer[]>(readRecents);
+  const visualUuids = useMemo(
+    () =>
+      servers
+        .map((server) => server.uuid)
+        .filter((uuid): uuid is string => typeof uuid === 'string' && uuid.length > 0),
+    [servers]
+  );
+  const visuals = useSharedVisuals(open, visualUuids);
   const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-
-  const isModalOpen = controlledIsOpen ?? uncontrolledIsOpen;
-
-  const setIsModalOpen = useCallback(
-    (open: boolean) => {
-      if (onOpenChange) {
-        onOpenChange(open);
-      } else {
-        setUncontrolledIsOpen(open);
-      }
-    },
-    [onOpenChange]
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const restoreFocusRef = useRef<HTMLElement | null>(null);
+  const favoriteFocusRef = useRef<string | null>(null);
+  const baseId = useId().replace(/:/g, '');
+  const titleId = `${baseId}-title`;
+  const listId = `${baseId}-list`;
+  const settings = useMemo(
+    () => providedSettings ?? resolveNuNavSettings(),
+    [providedSettings]
+  );
+  const isMac = useMemo(() => detectMacPlatform(), []);
+  const shortcut = useMemo(
+    () => parseShortcut(settings.shortcut) ?? parseShortcut(DEFAULT_SHORTCUT)!,
+    [settings.shortcut]
+  );
+  const shortcutText = shortcutLabel(settings.shortcut, isMac);
+  const optionId = useCallback(
+    (index: number) => `${baseId}-option-${index}`,
+    [baseId]
   );
 
-  // Global Cmd+K / Ctrl+K keyboard shortcut listener
+  const setOpen = useCallback(
+    (next: boolean) => {
+      if (isOpen === undefined) setUncontrolledOpen(next);
+      onOpenChange?.(next);
+      if (!next) {
+        setQuery('');
+        setSelected(0);
+      }
+    },
+    [isOpen, onOpenChange]
+  );
+
+  const filtered = useMemo(
+    () => (query.trim() ? filterServers(servers, query) : servers),
+    [query, servers]
+  );
+  const split = useMemo(
+    () => splitOfflineServers(filtered, settings.showOffline),
+    [filtered, settings.showOffline]
+  );
+  const sections = useMemo(() => {
+    if (query.trim()) {
+      const matches = sortServers(split.servers, settings.sortOrder, recents);
+      return matches.length
+        ? [{ id: 'all' as const, label: null, servers: matches }]
+        : [];
+    }
+
+    return buildServerSections(split.servers, {
+      favorites,
+      recents,
+      showFavorites: settings.showFavorites,
+      showRecents: settings.showRecents,
+      recentLimit: settings.recentLimit,
+      sortOrder: settings.sortOrder,
+    });
+  }, [
+    favorites,
+    query,
+    recents,
+    settings.recentLimit,
+    settings.showFavorites,
+    settings.showOffline,
+    settings.showRecents,
+    settings.sortOrder,
+    split.servers,
+  ]);
+  const sectionOffsets = useMemo(() => {
+    let offset = 0;
+    return sections.map((section) => {
+      const start = offset;
+      offset += section.servers.length;
+      return start;
+    });
+  }, [sections]);
+  const rowCount = useMemo(
+    () => sections.reduce((count, section) => count + section.servers.length, 0),
+    [sections]
+  );
+  const emptyState = quickSwitcherEmptyState(
+    servers.length > 0,
+    query,
+    split.hiddenOffline
+  );
+
   useEffect(() => {
-    const handleGlobalKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        setIsModalOpen(!isModalOpen);
-      } else if (e.key === 'Escape' && isModalOpen) {
-        e.preventDefault();
-        setIsModalOpen(false);
+    setSelected(0);
+  }, [query, servers, settings.showOffline, settings.sortOrder]);
+
+  useEffect(() => {
+    if (selected < rowCount) return;
+    setSelected(Math.max(0, rowCount - 1));
+  }, [rowCount, selected]);
+
+  useEffect(() => {
+    if (!open) return;
+
+    restoreFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : triggerRef.current;
+    const frame = window.requestAnimationFrame(() => inputRef.current?.focus());
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      restoreFocusRef.current?.focus();
+    };
+  }, [open]);
+
+  // Re-read browser-local rows when the palette opens so another tab's changes
+  // are picked up without coupling storage writes to the API request.
+  useEffect(() => {
+    if (!open) return;
+    setFavorites(readFavorites());
+    setRecents(readRecents());
+  }, [open]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (matchesShortcut(event, shortcut, isMac)) {
+        event.preventDefault();
+        setOpen(!open);
       }
     };
+    const onOpen = () => setOpen(true);
 
-    window.addEventListener('keydown', handleGlobalKeyDown);
-    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
-  }, [isModalOpen, setIsModalOpen]);
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener(QUICK_SWITCHER_OPEN_EVENT, onOpen);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener(QUICK_SWITCHER_OPEN_EVENT, onOpen);
+    };
+  }, [isMac, open, setOpen, shortcut]);
 
-  // Focus input on modal open and reset search/selection
   useEffect(() => {
-    if (isModalOpen) {
-      setSearchQuery('');
-      setSelectedIndex(0);
-      setTimeout(() => {
-        inputRef.current?.focus();
-      }, 30);
+    if (!open || rowCount === 0) return;
+    document.getElementById(optionId(selected))?.scrollIntoView({ block: 'nearest' });
+  }, [open, optionId, selected, rowCount]);
+
+  // Toggling a star moves its row between sections. Restore focus to the same
+  // server's star so keyboard users are not dropped at the top of the dialog.
+  useEffect(() => {
+    if (!open) {
+      favoriteFocusRef.current = null;
+      return;
     }
-  }, [isModalOpen]);
+    const key = favoriteFocusRef.current;
+    if (!key) return;
+    favoriteFocusRef.current = null;
 
-  const filteredServers = useMemo(() => {
-    return filterServers(servers, searchQuery);
-  }, [servers, searchQuery]);
+    // A keyboard-activated button that moves to another section is removed
+    // from the DOM, so wait until the browser has finished its post-click focus
+    // work before restoring the star.
+    const timer = window.setTimeout(() => {
+      const row = Array.from(
+        document.querySelectorAll<HTMLElement>('[data-nn-server-key]')
+      ).find((element) => element.dataset.nnServerKey === key);
+      row?.querySelector<HTMLButtonElement>('.nn-favorite-button')?.focus();
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, [favorites, open]);
 
-  // Reset selected index when query changes
-  useEffect(() => {
-    setSelectedIndex(0);
-  }, [searchQuery]);
-
-  // Ensure selected item is scrolled into view
-  useEffect(() => {
-    if (!listRef.current) return;
-    const activeEl = listRef.current.children[selectedIndex] as HTMLElement | undefined;
-    if (activeEl) {
-      activeEl.scrollIntoView({ block: 'nearest' });
-    }
-  }, [selectedIndex]);
-
-  const getActiveRoute = () => {
-    if (currentPath !== undefined) return currentPath;
-    if (typeof window !== 'undefined') return window.location.pathname;
-    return '/';
+  const changeQuery = (value: string) => {
+    setQuery(value);
+    onQueryChange?.(value);
   };
 
-  const handleSelect = (server: ServerItem) => {
-    const currentRoute = getActiveRoute();
-    const targetRoute = preserveSubRoute(currentRoute, server.identifier);
-
-    setIsModalOpen(false);
-
+  const choose = (server: ServerItem | undefined) => {
+    if (!server) return;
+    const nextRecents = recordRecent(recents, server);
+    setRecents(nextRecents);
+    writeRecents(nextRecents);
+    setOpen(false);
     if (onSelectServer) {
-      onSelectServer(server, targetRoute);
-    } else if (typeof window !== 'undefined') {
-      window.location.href = targetRoute;
+      onSelectServer(server);
+      return;
+    }
+    const path =
+      currentPath ??
+      (typeof window !== 'undefined'
+        ? `${window.location.pathname}${window.location.search}${window.location.hash}`
+        : '/');
+    window.location.assign(resolveServerDestination(path, server));
+  };
+
+  const updateFavorite = (server: ServerItem) => {
+    favoriteFocusRef.current = serverKey(server);
+    const next = toggleFavorite(favorites, server);
+    setFavorites(next);
+    writeFavorites(next);
+  };
+
+  const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      setOpen(false);
+      return;
+    }
+
+    if (event.key === 'Tab') {
+      const dialog = dialogRef.current;
+      if (!dialog) return;
+      const focusable = Array.from(
+        dialog.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), input:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+        )
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      setSelected((current) => moveSelection(current, 1, rowCount));
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      setSelected((current) => moveSelection(current, -1, rowCount));
+    } else if (event.key === 'Home') {
+      event.preventDefault();
+      setSelected(0);
+    } else if (event.key === 'End') {
+      event.preventDefault();
+      setSelected(Math.max(0, rowCount - 1));
+    } else if (event.key === 'Enter' && event.target === inputRef.current) {
+      // Let Enter activate a focused button (row, star, or close). Only the
+      // combobox input opens the active option from this key handler.
+      event.preventDefault();
+      const server = sections
+        .flatMap((section) => section.servers)
+        .at(selected);
+      choose(server);
     }
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      if (filteredServers.length > 0) {
-        setSelectedIndex((prev) => (prev + 1) % filteredServers.length);
-      }
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (filteredServers.length > 0) {
-        setSelectedIndex((prev) => (prev - 1 + filteredServers.length) % filteredServers.length);
-      }
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      const target = filteredServers[selectedIndex];
-      if (target) {
-        handleSelect(target);
-      }
-    } else if (e.key === 'Escape') {
-      e.preventDefault();
-      setIsModalOpen(false);
+  const favoriteKeys = useMemo(() => {
+    const keys = new Set<string>();
+    for (const favorite of favorites) {
+      keys.add(serverKey(favorite));
+      keys.add(`i:${favorite.identifier}`);
     }
-  };
+    return keys;
+  }, [favorites]);
 
-  const getStatusDot = (status?: string) => {
-    switch (status) {
-      case 'running':
-        return 'nn-bg-emerald-400 nn-shadow-[0_0_8px_rgba(16,185,129,0.7)]';
-      case 'starting':
-        return 'nn-bg-amber-400 nn-shadow-[0_0_8px_rgba(245,158,11,0.7)]';
-      case 'stopping':
-        return 'nn-bg-rose-400 nn-shadow-[0_0_8px_rgba(244,63,94,0.7)]';
-      case 'offline':
-      default:
-        return 'nn-bg-slate-500';
-    }
-  };
+  const trigger = showTrigger ? (
+    <span className="nn-root nn-nav-root">
+      <button
+        ref={triggerRef}
+        type="button"
+        className="nn-trigger"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        title={`Open server switcher (${shortcutText})`}
+        onClick={() => setOpen(true)}
+      >
+        <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+          <rect x="3" y="3.5" width="14" height="5" rx="1.5" />
+          <rect x="3" y="11.5" width="14" height="5" rx="1.5" />
+          <path d="M6 6h.01M6 14h.01M9 6h5M9 14h5" />
+        </svg>
+        <span>Servers</span>
+        <kbd>{shortcutText}</kbd>
+      </button>
+    </span>
+  ) : null;
 
-  const currentSubRoute = (() => {
-    const route = getActiveRoute();
-    const match = route.match(/^\/server\/[^\/?#]+(\/?(?:[^?#]*))/);
-    if (match && match[1] && match[1] !== '/') {
-      return match[1];
-    }
-    return null;
-  })();
-
-  return (
-    <div className={`nn-relative ${className}`}>
-      {/* Header Search Trigger Button */}
-      {showTrigger && (
-        <button
-          type="button"
-          onClick={() => setIsModalOpen(true)}
-          aria-label="Open Quick Switcher"
-          className="nn-group nn-flex nn-items-center nn-gap-2.5 nn-rounded-xl nn-border nn-border-white/10 nn-bg-slate-900/70 nn-px-3.5 nn-py-1.5 nn-text-xs nn-font-medium nn-text-slate-400 nn-shadow-sm nn-backdrop-blur-md nn-transition-all hover:nn-border-cyan-500/40 hover:nn-bg-slate-800/80 hover:nn-text-slate-200 active:nn-scale-95"
-        >
-          <svg
-            className="nn-h-3.5 nn-w-3.5 nn-text-slate-400 group-hover:nn-text-cyan-400 nn-transition-colors"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-            />
-          </svg>
-          <span className="nn-hidden sm:nn-inline">Quick Switch...</span>
-          <kbd className="nn-flex nn-items-center nn-gap-0.5 nn-rounded-md nn-border nn-border-white/10 nn-bg-slate-800/80 nn-px-1.5 nn-py-0.5 nn-text-[10px] nn-font-mono nn-font-semibold nn-text-slate-400 group-hover:nn-border-cyan-500/30 group-hover:nn-text-cyan-300">
-            <span className="nn-text-[11px]">⌘</span>K
-          </kbd>
-        </button>
-      )}
-
-      {/* Spotlight Modal Overlay */}
-      {isModalOpen && (
+  const overlay = open
+    ? createPortal(
         <div
-          className="nn-fixed nn-inset-0 nn-z-[9999] nn-flex nn-items-start nn-justify-center nn-bg-black/70 nn-p-4 nn-backdrop-blur-md sm:nn-pt-24"
-          onClick={() => setIsModalOpen(false)}
+          className="nn-root nn-overlay"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) setOpen(false);
+          }}
         >
           <div
-            className="nn-w-full nn-max-w-xl nn-overflow-hidden nn-rounded-2xl nn-border nn-border-white/15 nn-bg-[#0d1117]/95 nn-shadow-[0_25px_60px_-15px_rgba(0,0,0,0.9)] nn-backdrop-blur-xl nn-transition-all"
-            onClick={(e) => e.stopPropagation()}
+            ref={dialogRef}
+            className="nn-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onKeyDown={onDialogKeyDown}
           >
-            {/* Search Input Bar */}
-            <div className="nn-relative nn-flex nn-items-center nn-border-b nn-border-white/10 nn-px-4 nn-py-3.5">
-              <svg
-                className="nn-h-5 nn-w-5 nn-text-cyan-400 nn-shrink-0"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
+            <div className="nn-dialog-head">
+              <div>
+                <p className="nn-kicker">NuNav</p>
+                <h2 id={titleId}>Switch server</h2>
+              </div>
+              <button
+                type="button"
+                className="nn-icon-button"
+                aria-label="Close server switcher"
+                onClick={() => setOpen(false)}
               >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"
-                />
+                <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                  <path d="m5 5 10 10M15 5 5 15" />
+                </svg>
+              </button>
+            </div>
+
+            <div className="nn-search">
+              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                <circle cx="8.5" cy="8.5" r="4.5" />
+                <path d="m12 12 4 4" />
               </svg>
               <input
                 ref={inputRef}
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={handleKeyDown}
-                placeholder="Search servers by name, node, IP, or status..."
-                className="nn-w-full nn-bg-transparent nn-px-3 nn-text-sm nn-text-slate-100 placeholder:nn-text-slate-500 focus:nn-outline-none"
+                value={query}
+                onChange={(event) => changeQuery(event.target.value)}
+                placeholder="Search by name, node, or address"
+                role="combobox"
+                aria-expanded="true"
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-activedescendant={rowCount > 0 ? optionId(selected) : undefined}
+                autoComplete="off"
+                spellCheck={false}
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery('')}
-                  className="nn-text-slate-400 hover:nn-text-slate-200 nn-text-xs nn-px-1.5 nn-py-0.5 nn-rounded nn-bg-slate-800/80"
-                >
-                  Clear
-                </button>
-              )}
+              {loading ? <span className="nn-spinner" role="status" aria-label="Loading servers" /> : null}
             </div>
 
-            {/* Sub-route notice if switching retains context */}
-            {currentSubRoute && (
-              <div className="nn-flex nn-items-center nn-gap-2 nn-border-b nn-border-white/5 nn-bg-cyan-950/30 nn-px-4 nn-py-2 nn-text-xs nn-text-cyan-300">
-                <span className="nn-font-semibold">Retaining context:</span>
-                <span className="nn-font-mono nn-text-cyan-200">{currentSubRoute}</span>
-                <span className="nn-text-cyan-400/70">will be preserved across switch</span>
-              </div>
-            )}
-
-            {/* Filtered Server List */}
-            <div
-              ref={listRef}
-              className="nn-max-h-80 nn-overflow-y-auto nn-p-2 nn-space-y-1"
-            >
-              {filteredServers.length > 0 ? (
-                filteredServers.map((server, index) => {
-                  const isSelected = index === selectedIndex;
-                  return (
-                    <div
-                      key={server.identifier || server.uuid || index}
-                      onClick={() => handleSelect(server)}
-                      onMouseEnter={() => setSelectedIndex(index)}
-                      className={`nn-group nn-flex nn-cursor-pointer nn-items-center nn-justify-between nn-rounded-xl nn-p-3 nn-transition-all ${isSelected
-                        ? 'nn-bg-cyan-500/15 nn-border nn-border-cyan-500/40 nn-shadow-[0_0_15px_rgba(6,182,212,0.15)]'
-                        : 'nn-border nn-border-transparent hover:nn-bg-slate-800/50'
-                        }`}
-                    >
-                      <div className="nn-flex nn-items-center nn-gap-3 nn-min-w-0">
-                        {/* Status Indicator */}
-                        <span
-                          className={`nn-h-2.5 nn-w-2.5 nn-rounded-full nn-shrink-0 ${getStatusDot(
-                            server.status
-                          )}`}
-                          title={`Status: ${server.status || 'unknown'}`}
-                        />
-                        <div className="nn-truncate">
-                          <div className="nn-flex nn-items-center nn-gap-2">
-                            <span className="nn-text-sm nn-font-semibold nn-text-slate-100 group-hover:nn-text-cyan-200">
-                              {server.name}
-                            </span>
-                            <span className="nn-rounded nn-bg-slate-800/80 nn-px-1.5 nn-py-0.5 nn-text-[10px] nn-font-mono nn-text-slate-400">
-                              {server.identifier}
-                            </span>
-                          </div>
-                          {server.description && (
-                            <p className="nn-truncate nn-text-xs nn-text-slate-400 nn-mt-0.5">
-                              {server.description}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="nn-flex nn-items-center nn-gap-3 nn-shrink-0 nn-pl-3">
-                        {server.node && (
-                          <span className="nn-text-xs nn-text-slate-400 nn-hidden sm:nn-inline">
-                            {server.node}
-                          </span>
-                        )}
-                        {server.port !== undefined && (
-                          <span className="nn-font-mono nn-text-xs nn-text-slate-500">
-                            :{server.port}
-                          </span>
-                        )}
-                        <span
-                          className={`nn-text-xs nn-transition-transform ${isSelected ? 'nn-text-cyan-400 nn-translate-x-0.5' : 'nn-text-slate-600'
-                            }`}
-                        >
-                          ↵
-                        </span>
-                      </div>
-                    </div>
-                  );
-                })
-              ) : (
-                <div className="nn-py-8 nn-text-center nn-text-xs nn-text-slate-500">
-                  No servers matching "{searchQuery}"
+            <div className="nn-list" id={listId} role="listbox" aria-label="Your servers">
+              {error ? (
+                <div className="nn-state nn-state-error" role="alert">
+                  <strong>Could not load servers</strong>
+                  <span>{error}</span>
+                  {onRetry ? (
+                    <button type="button" className="nn-link-button" onClick={onRetry}>
+                      Try again
+                    </button>
+                  ) : null}
                 </div>
+              ) : loading && rowCount === 0 ? (
+                <div className="nn-state" role="status">
+                  <span>Loading your servers…</span>
+                </div>
+              ) : rowCount === 0 ? (
+                <div className="nn-state" role="status">
+                  <strong>{emptyState.title}</strong>
+                  <span>{emptyState.detail}</span>
+                </div>
+              ) : (
+                sections.map((section, sectionIndex) => (
+                  <div
+                    key={section.id}
+                    role={section.label ? 'group' : undefined}
+                    aria-label={section.label ?? undefined}
+                  >
+                    {section.label ? (
+                      <div className="nn-section-label" aria-hidden="true">
+                        {section.label}
+                      </div>
+                    ) : null}
+                    {section.servers.map((server, rowIndex) => {
+                      const index = sectionOffsets[sectionIndex] + rowIndex;
+                      const active = index === selected;
+                      const label = server.status ? STATUS_LABELS[server.status] : null;
+                      const favorite =
+                        favoriteKeys.has(serverKey(server)) ||
+                        favoriteKeys.has(`i:${server.identifier}`);
+
+                      return (
+                        <div
+                          key={server.uuid ?? server.identifier}
+                          className={`nn-option-row${active ? ' is-active' : ''}`}
+                          data-nn-server-key={serverKey(server)}
+                        >
+                          <button
+                            id={optionId(index)}
+                            type="button"
+                            role="option"
+                            aria-selected={active}
+                            className={`nn-option${active ? ' is-active' : ''}`}
+                            title={serverMeta(server)}
+                            onMouseEnter={() => setSelected(index)}
+                            onClick={() => choose(server)}
+                          >
+                            <RowVisual
+                              server={server}
+                              visual={
+                                server.uuid ? visuals[server.uuid.toLowerCase()] : undefined
+                              }
+                            />
+                            <span className="nn-option-copy">
+                              <span className="nn-option-name">{server.name}</span>
+                              <span className="nn-option-meta">{serverMeta(server)}</span>
+                            </span>
+                            {label ? (
+                              <span className={`nn-status nn-status-${statusTone(server.status)}`}>
+                                {label}
+                              </span>
+                            ) : (
+                              <span className="nn-option-status" aria-hidden="true" />
+                            )}
+                          </button>
+                          {settings.showFavorites ? (
+                            <button
+                              type="button"
+                              className={`nn-favorite-button${favorite ? ' is-favorite' : ''}`}
+                              aria-label={
+                                favorite
+                                  ? `Remove ${server.name} from favorites`
+                                  : `Add ${server.name} to favorites`
+                              }
+                              aria-pressed={favorite}
+                              tabIndex={active ? 0 : -1}
+                              title={favorite ? 'Remove from favorites' : 'Add to favorites'}
+                              onClick={() => updateFavorite(server)}
+                            >
+                              <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+                                <path d="m10 3.1 2.1 4.25 4.69.68-3.4 3.31.8 4.67L10 13.8l-4.19 2.2.8-4.67-3.4-3.31 4.69-.68Z" />
+                              </svg>
+                            </button>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ))
               )}
             </div>
 
-            {/* Modal Footer Keybind Hints */}
-            <div className="nn-flex nn-items-center nn-justify-between nn-border-t nn-border-white/10 nn-bg-slate-950/60 nn-px-4 nn-py-2.5 nn-text-[11px] nn-text-slate-500">
-              <div className="nn-flex nn-items-center nn-gap-3">
-                <span>
-                  <kbd className="nn-rounded nn-bg-slate-800 nn-px-1.5 nn-py-0.5 nn-font-mono nn-text-slate-400">↑↓</kbd> navigate
-                </span>
-                <span>
-                  <kbd className="nn-rounded nn-bg-slate-800 nn-px-1.5 nn-py-0.5 nn-font-mono nn-text-slate-400">↵</kbd> switch
-                </span>
-                <span>
-                  <kbd className="nn-rounded nn-bg-slate-800 nn-px-1.5 nn-py-0.5 nn-font-mono nn-text-slate-400">esc</kbd> close
-                </span>
-              </div>
-              <span className="nn-text-[10px] nn-font-mono nn-text-slate-600">NuNav v1.0.0</span>
+            <div className="nn-dialog-foot">
+              <span aria-live="polite">
+                {isLargeFleet && !query.trim()
+                  ? `Showing the first 100 of ${total} servers. Type to search the rest.`
+                  : serverCountLabel(rowCount, total, query)}
+                {split.hiddenOffline > 0
+                  ? ` · ${split.hiddenOffline} offline hidden`
+                  : ''}
+              </span>
+              <span className="nn-hints">
+                <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
+                <span><kbd>↵</kbd> open</span>
+                <span><kbd>esc</kbd> close</span>
+              </span>
             </div>
           </div>
-        </div>
-      )}
-    </div>
-  );
-};
+        </div>,
+        document.body
+      )
+    : null;
 
-export default QuickSwitcher;
+  return (
+    <>
+      {trigger}
+      {overlay}
+    </>
+  );
+}
+
+export function serverCountLabel(shown: number, total: number, _query: string): string {
+  // The API may return a filtered total above the current page. Always show
+  // that scope, otherwise a search page reads as if it were the whole result.
+  const scope = total > shown ? ` of ${total}` : '';
+  const noun = total === 1 ? 'server' : 'servers';
+  return `${shown}${scope} ${noun}`;
+}
+
+export { QuickSwitcher };
