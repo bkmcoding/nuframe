@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace NuCards;
 
+use NuCards\Console\WarmVisualsCommand;
+use NuCards\Visuals\PluginManifestReader;
+use Pterodactyl\Events\Server\OperationCompleted;
 use Pterodactyl\Extensions\ExtensionProvider;
 use Pterodactyl\Services\Extensions\ExtensionSettingDefinition;
 use Pterodactyl\Services\Extensions\ExtensionSettingsDefinition;
@@ -11,9 +14,8 @@ use Pterodactyl\Services\Extensions\ExtensionSettingsDefinition;
 /**
  * NuCards backend.
  *
- * Its only job is to make the card's configuration real and to let the
- * NuCards admin page manage per-server artwork. The frontend still does all
- * artwork resolution; nothing here is consulted at render time on the server.
+ * Owns typed settings, the admin artwork page, manifest warming and the
+ * cache-first batch visuals endpoint shared by NuCards and NuNav.
  */
 class NuCardsProvider extends ExtensionProvider
 {
@@ -21,6 +23,16 @@ class NuCardsProvider extends ExtensionProvider
     {
         $this->registerApiRoutes();
         $this->registerSettings(new ExtensionSettingsDefinition($this->settings(), $this->definitions()));
+        $this->registerCommands([WarmVisualsCommand::class]);
+        $this->listenToServerOperations(static function (OperationCompleted $event): void {
+            if (! $event->successful) {
+                return;
+            }
+
+            if (in_array($event->operation, ['install', 'reinstall', 'delete'], true)) {
+                PluginManifestReader::forget($event->serverUuid);
+            }
+        });
     }
 
     /**
@@ -52,6 +64,13 @@ class NuCardsProvider extends ExtensionProvider
                 ])
                 ->frontend()
                 ->frontendType('array'),
+
+            ExtensionSettingDefinition::make('detectByName', 'detectByName', false, ['nullable', 'boolean'])
+                ->label('Detect packs from server names')
+                ->help('Off by default. After explicit and egg detection fail, searches Modrinth for the server name and accepts only one strong match. Short single-word names are rejected.')
+                ->field('toggle')
+                ->frontend()
+                ->frontendType('boolean'),
 
             $this->jsonMap('art', 'Custom backgrounds', 'Server UUID => https image URL. The NuCards admin page edits this map.'),
             $this->jsonMap('artByEgg', 'Backgrounds by game', 'Game key => https image URL, used when a server has no URL of its own.'),

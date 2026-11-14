@@ -19,9 +19,47 @@ export interface ModpackHit {
   title: string;
   author: string | null;
   iconUrl: string | null;
+  downloads?: number;
+  follows?: number;
+  versions?: string[];
+}
+
+export interface ModpackSearchPage {
+  hits: ModpackHit[];
+  totalHits: number;
+}
+
+export const MODPACK_PAGE_SIZE = 20;
+
+export const MODPACK_LOADER_OPTIONS = [
+  { value: '', label: 'Any loader' },
+  { value: 'fabric', label: 'Fabric' },
+  { value: 'forge', label: 'Forge' },
+  { value: 'neoforge', label: 'NeoForge' },
+  { value: 'quilt', label: 'Quilt' },
+] as const;
+
+export const MODPACK_SORT_OPTIONS = [
+  { value: 'relevance', label: 'Relevance' },
+  { value: 'downloads', label: 'Downloads' },
+  { value: 'follows', label: 'Follows' },
+  { value: 'newest', label: 'Newest' },
+  { value: 'updated', label: 'Recently updated' },
+] as const;
+
+export type ModpackSort = (typeof MODPACK_SORT_OPTIONS)[number]['value'];
+
+export interface ModpackSearchOptions {
+  loader?: string;
+  gameVersion?: string;
+  sort?: ModpackSort;
+  offset?: number;
+  limit?: number;
 }
 
 const MODPACK_REF = /^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/;
+const LOADER_FACETS = new Set(['fabric', 'forge', 'neoforge', 'quilt']);
+const SORT_INDEXES = new Set<string>(MODPACK_SORT_OPTIONS.map((option) => option.value));
 
 export function isModpackRef(value: unknown): value is string {
   return typeof value === 'string' && MODPACK_REF.test(value.trim());
@@ -66,12 +104,22 @@ export function isHttpsImageUrl(value: unknown): value is string {
 }
 
 /** Modrinth search is AND-based, so the admin page sends the typed words as-is. */
-export function modpackSearchUrl(query: string): string {
+export function modpackSearchUrl(query: string, options: ModpackSearchOptions = {}): string {
+  const loader = (options.loader ?? '').trim().toLowerCase();
+  const gameVersion = (options.gameVersion ?? '').trim();
+  const sort = SORT_INDEXES.has(options.sort ?? '') ? options.sort : 'relevance';
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? MODPACK_PAGE_SIZE), 1), 100);
+  const offset = Math.max(Math.floor(options.offset ?? 0), 0);
+
+  const facets: string[][] = [['project_type:modpack']];
+  if (LOADER_FACETS.has(loader)) facets.push([`categories:${loader}`]);
+  if (gameVersion) facets.push([`versions:${gameVersion}`]);
+
   return (
     'https://api.modrinth.com/v2/search' +
     `?query=${encodeURIComponent(query.trim())}` +
-    '&limit=8&index=relevance' +
-    `&facets=${encodeURIComponent(JSON.stringify([['project_type:modpack']]))}`
+    `&limit=${limit}&offset=${offset}&index=${sort}` +
+    `&facets=${encodeURIComponent(JSON.stringify(facets))}`
   );
 }
 
@@ -86,13 +134,26 @@ function readHit(row: unknown, idKey: 'id' | 'project_id'): ModpackHit | null {
   if (!id || !slug || !title) return null;
   if (value.project_type !== undefined && value.project_type !== 'modpack') return null;
 
-  return {
+  const hit: ModpackHit = {
     id,
     slug,
     title,
     author: typeof value.author === 'string' ? value.author : null,
     iconUrl: typeof value.icon_url === 'string' ? value.icon_url : null,
   };
+
+  if (typeof value.downloads === 'number' && Number.isFinite(value.downloads)) {
+    hit.downloads = value.downloads;
+  }
+  if (typeof value.follows === 'number' && Number.isFinite(value.follows)) {
+    hit.follows = value.follows;
+  }
+  if (Array.isArray(value.versions)) {
+    const versions = value.versions.filter((version): version is string => typeof version === 'string');
+    if (versions.length) hit.versions = versions;
+  }
+
+  return hit;
 }
 
 /** Map one /v2/search payload into the rows the picker draws. */
@@ -104,6 +165,30 @@ export function parseModpackHits(payload: unknown): ModpackHit[] {
     const parsed = readHit(hit, 'project_id');
     return parsed ? [parsed] : [];
   });
+}
+
+/** Search payload plus the total needed for load-more. */
+export function parseModpackSearch(payload: unknown): ModpackSearchPage {
+  const hits = parseModpackHits(payload);
+  const total = (payload as { total_hits?: unknown } | null)?.total_hits;
+  return {
+    hits,
+    totalHits: typeof total === 'number' && total >= 0 ? total : hits.length,
+  };
+}
+
+/** Keep load-more stable if Modrinth returns an overlapping page. */
+export function mergeModpackHits(current: readonly ModpackHit[], next: readonly ModpackHit[]): ModpackHit[] {
+  const seen = new Set(current.map((hit) => hit.id));
+  return [...current, ...next.filter((hit) => !seen.has(hit.id))];
+}
+
+/** Compact metadata for a result row; the full number stays in the title. */
+export function formatDownloadCount(value: number | null | undefined): string {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) return '';
+  if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}m`;
+  if (value >= 1_000) return `${(value / 1_000).toFixed(1).replace(/\.0$/, '')}k`;
+  return String(value);
 }
 
 /** Map a /v2/project response, used to confirm a typed slug or URL. */

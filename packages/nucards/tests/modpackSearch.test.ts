@@ -1,6 +1,7 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findModpackByEgg,
+  findModpackByName,
   isSearchableQuery,
   pickConfidentMatch,
   clearModpackSearchCache,
@@ -17,6 +18,32 @@ const CANDIDATES = [
   { id: 'aaaaaaaa', slug: 'prominence-2-fabric', title: 'Prominence II: Hasturian Era' },
   { id: 'bbbbbbbb', slug: 'prominence-other', title: 'Prominence Adventures' },
 ];
+
+const storageValues = new Map<string, string>();
+const memoryStorage: Storage = {
+  get length() {
+    return storageValues.size;
+  },
+  clear: () => storageValues.clear(),
+  getItem: (key) => storageValues.get(key) ?? null,
+  key: (index) => [...storageValues.keys()][index] ?? null,
+  removeItem: (key) => {
+    storageValues.delete(key);
+  },
+  setItem: (key, value) => {
+    storageValues.set(key, value);
+  },
+};
+
+// CI runs Node 20, which has no browser storage globals.
+beforeEach(() => {
+  memoryStorage.clear();
+  vi.stubGlobal('sessionStorage', memoryStorage);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
 
 function okResponse(body: unknown) {
   return { ok: true, status: 200, json: async () => body } as unknown as Response;
@@ -79,6 +106,23 @@ describe('pickConfidentMatch', () => {
     expect(pickConfidentMatch('Fabric 1.20.1', CANDIDATES)).toBeNull();
     expect(pickConfidentMatch('', CANDIDATES)).toBeNull();
   });
+
+  it('can require a distinctive single word for weaker sources such as server names', () => {
+    expect(
+      pickConfidentMatch(
+        'Atlas',
+        [{ id: 'a', slug: 'atlas', title: 'Atlas' }],
+        { singleTokenMinLength: 7 }
+      )
+    ).toBeNull();
+    expect(
+      pickConfidentMatch(
+        'Cobblemon',
+        [{ id: 'c', slug: 'cobblemon-fabric', title: 'Cobblemon' }],
+        { singleTokenMinLength: 7 }
+      )?.slug
+    ).toBe('cobblemon-fabric');
+  });
 });
 
 describe('isSearchableQuery', () => {
@@ -96,6 +140,7 @@ describe('isSearchableQuery', () => {
   it('rejects names that are too short or all noise', () => {
     expect(isSearchableQuery('mc')).toBe(false);
     expect(isSearchableQuery('Modpack Fabric')).toBe(false);
+    expect(isSearchableQuery('Survival SMP')).toBe(false);
   });
 });
 
@@ -213,5 +258,87 @@ describe('findModpackByEgg', () => {
     const result = await findModpackByEgg('Prominence II', fetchMock as unknown as typeof fetch);
 
     expect(result).toBeNull();
+  });
+});
+
+describe('findModpackByName', () => {
+  beforeEach(() => {
+    clearModpackSearchCache();
+    vi.restoreAllMocks();
+  });
+
+  it('accepts a distinctive pack word from a server label', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      okResponse({
+        hits: [
+          {
+            project_id: 'cccccccc',
+            slug: 'cobblemon-fabric',
+            title: 'Cobblemon [Fabric]',
+          },
+        ],
+      })
+    );
+
+    const result = await findModpackByName('Cobblemon Forge SMP', fetchMock as unknown as typeof fetch);
+
+    expect(result).toEqual({ id: 'cccccccc', slug: 'cobblemon-fabric' });
+    const url = decodeURIComponent(String(fetchMock.mock.calls[0][0]));
+    expect(url).toContain('query=cobblemon');
+    expect(url).not.toContain('SMP');
+  });
+
+  it('rejects a short single-word server name without asking Modrinth', async () => {
+    const fetchMock = vi.fn();
+
+    const result = await findModpackByName('Atlas SMP', fetchMock as unknown as typeof fetch);
+
+    expect(result).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a name that matches two packs equally well', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      okResponse({
+        hits: [
+          { project_id: 'aaaaaaaa', slug: 'cobblemon-a', title: 'Cobblemon A' },
+          { project_id: 'bbbbbbbb', slug: 'cobblemon-b', title: 'Cobblemon B' },
+        ],
+      })
+    );
+
+    const result = await findModpackByName('Cobblemon', fetchMock as unknown as typeof fetch);
+
+    expect(result).toBeNull();
+  });
+
+  it('rejects a name with no pack words without asking Modrinth', async () => {
+    const fetchMock = vi.fn();
+
+    const result = await findModpackByName('Survival SMP', fetchMock as unknown as typeof fetch);
+
+    expect(result).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('keeps name caches separate from egg caches', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        okResponse({
+          hits: [{ project_id: 'aaaaaaaa', slug: 'prominence-2-fabric', title: 'Prominence II' }],
+        })
+      )
+      .mockResolvedValueOnce(
+        okResponse({
+          hits: [{ project_id: 'bbbbbbbb', slug: 'prominence-name', title: 'Prominence II' }],
+        })
+      );
+
+    await findModpackByEgg('Prominence II', fetchMock as unknown as typeof fetch);
+    const named = await findModpackByName('Prominence II', fetchMock as unknown as typeof fetch);
+
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(named).toEqual({ id: 'bbbbbbbb', slug: 'prominence-name' });
   });
 });

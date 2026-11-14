@@ -5,10 +5,13 @@ import { parseServerBanner } from './bannerParser';
 import { formatUptime, resolveHero, type PlayerReading, type ServerState } from './hero';
 import { fetchPlayerCount, type PlayerCount } from './providers/mcsrvstat';
 import { fetchModpackArt, type ModpackArt } from './modrinth';
-import { findModpackByEgg } from './modpackSearch';
+import { findModpackByEgg, findModpackByName } from './modpackSearch';
+import { useServerVisual } from './visuals/useServerVisual';
+import type { PluginIcon } from './visuals/types';
 import {
   resolveArtChain,
   resolveArtSources,
+  resolveDetectByName,
   resolveEggIdentity,
   resolveModpackTarget,
   resolvePlayerHost,
@@ -69,6 +72,44 @@ function pctOf(used?: number, limit?: number): number | null {
   return clampPercent((used / limit) * 100);
 }
 
+function PluginStrip({ icons }: { icons: PluginIcon[] }) {
+  const shown = icons.slice(0, 3);
+  const overflow = icons.length - shown.length;
+
+  return (
+    <div
+      className="ncd-plugins"
+      role="group"
+      aria-label={`Plugins: ${icons.map((icon) => icon.name).join(', ')}`}
+    >
+      {shown.map((icon) => (
+        <PluginMark key={icon.projectId} icon={icon} />
+      ))}
+      {overflow > 0 ? <span className="ncd-plugin-more">+{overflow}</span> : null}
+    </div>
+  );
+}
+
+function PluginMark({ icon }: { icon: PluginIcon }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+
+  return (
+    <span className="ncd-plugin" title={icon.name}>
+      <img
+        src={icon.iconUrl}
+        alt=""
+        width={22}
+        height={22}
+        loading="lazy"
+        decoding="async"
+        referrerPolicy="no-referrer"
+        onError={() => setFailed(true)}
+      />
+    </span>
+  );
+}
+
 export default function ServerCard({
   model,
   server,
@@ -90,6 +131,7 @@ function CardBody({ model }: { model: Model }) {
   const [providerCount, setProviderCount] = useState<PlayerCount | null>(null);
 
   const uuid = model.uuid || model.id || '';
+  const bridge = useServerVisual(uuid);
   const name = model.name || 'Unnamed server';
   const state = normalizeState(model);
   const isOffline = state === 'offline' || state === 'suspended';
@@ -108,12 +150,20 @@ function CardBody({ model }: { model: Model }) {
     '';
   const dockerImage =
     model.dockerImage || model.docker_image || model.image || attributes.docker_image;
-  const identity = resolveEggIdentity(
+  const localIdentity = resolveEggIdentity(
     eggName,
     dockerImage,
     model.eggTags ?? attributes.egg_tags,
     [model.invocation ?? attributes.invocation, name].filter(Boolean).join(' ')
   );
+  const identity = bridge
+    ? {
+        ...localIdentity,
+        label: bridge.identity.label,
+        glyph: bridge.identity.glyph,
+        gameKey: bridge.identity.gameKey,
+      }
+    : localIdentity;
   const Glyph = GLYPHS[identity.glyph];
   const node = model.node || attributes.node || '';
   const eyebrow = [identity.label, node].filter(Boolean).join(' · ');
@@ -121,6 +171,11 @@ function CardBody({ model }: { model: Model }) {
   /* ---------- modpack art (opt-in, one request per project per day) ---------- */
   const artSources = resolveArtSources();
   const modrinthEnabled = artSources.includes('modrinth');
+  const detectByName = resolveDetectByName();
+  // Modrinth hosts Minecraft modpacks. The egg path is unchanged, but a server
+  // name is only evidence on a Minecraft (or not-yet-identified) server; a Rust
+  // server briefly named "Prominence" must not inherit a Minecraft tile.
+  const canDetectByName = detectByName && (identity.gameKey === 'minecraft' || identity.gameKey === null);
   const bundledTarget = modrinthEnabled
     ? resolveModpackTarget(uuid, eggName, dockerImage, description)
     : null;
@@ -128,30 +183,51 @@ function CardBody({ model }: { model: Model }) {
   // re-trigger lookups or lose the effect's identity.
   const bundledKey = bundledTarget ? (bundledTarget.id ?? bundledTarget.slug) : null;
   const [modpackKey, setModpackKey] = useState<string | null>(null);
+  const [modpackState, setModpackState] = useState<'idle' | 'loading' | 'linked' | 'unlinked'>('idle');
+  const [modpackSource, setModpackSource] = useState<'config' | 'egg' | 'name' | null>(null);
 
   useEffect(() => {
     if (!modrinthEnabled) {
       setModpack(null);
       setModpackKey(null);
+      setModpackState('idle');
+      setModpackSource(null);
       return;
     }
 
     let alive = true;
+    setModpack(null);
+    setModpackKey(null);
+    setModpackSource(null);
+    setModpackState('loading');
 
     void (async () => {
-      // Curated map first. Only an unmatched egg reaches Modrinth search, and
-      // only a confident single result is used — otherwise motif art remains.
+      // Config/tag/bundled map first. Only an unmatched egg reaches Modrinth
+      // search, and only a confident single result is used. Name detection is
+      // opt-in and runs after the egg search has also failed.
       let target = bundledTarget;
-      if (!target) target = await findModpackByEgg(eggName);
+      let source: 'config' | 'egg' | 'name' | null = target ? 'config' : null;
+
+      if (!target) {
+        target = await findModpackByEgg(eggName);
+        if (target) source = 'egg';
+      }
+      if (!target && canDetectByName) {
+        target = await findModpackByName(name);
+        if (target) source = 'name';
+      }
       if (!alive) return;
 
       const key = target ? (target.id ?? target.slug) : null;
       setModpackKey(key);
+      setModpackSource(source);
       if (!target) {
+        setModpackState('unlinked');
         setModpack(null);
         return;
       }
 
+      setModpackState('linked');
       const result = await fetchModpackArt(target);
       if (alive) setModpack(result);
     })();
@@ -161,7 +237,7 @@ function CardBody({ model }: { model: Model }) {
     };
     // bundledTarget is derived from these inputs; keying on its identity string
     // avoids refetching when the config object is re-created.
-  }, [bundledKey, eggName, dockerImage, modrinthEnabled]);
+  }, [bundledKey, eggName, name, canDetectByName, modrinthEnabled]);
 
   /* ---------- player counts (Minecraft only, never when offline) ---------- */
   const playersSettings = resolvePlayersSettings();
@@ -201,11 +277,33 @@ function CardBody({ model }: { model: Model }) {
   });
 
   // Modrinth gallery sits just above the motif: it is real art, but an admin
-  // URL or an owner banner should still win.
-  const candidates = modpack?.galleryUrl
-    ? [...chain.slice(0, -1), { url: modpack.galleryUrl, tier: 'modpack' as const }, chain[chain.length - 1]]
+  // URL or an owner banner should still win. Bridge candidates lead the local
+  // chain; the seeded motif remains the final tier.
+  const localCandidates = modpack?.galleryUrl
+    ? [...chain.slice(0, -1), { url: modpack.galleryUrl, tier: 'bridge' as const }, chain[chain.length - 1]]
     : chain;
+  const seenArt = new Set<string>();
+  const candidates = [
+    ...((bridge?.background.candidates ?? []).map((candidate) => ({
+      url: candidate.url,
+      tier: 'bridge' as const,
+    }))),
+    ...localCandidates,
+  ].filter((candidate) => {
+    if (seenArt.has(candidate.url)) return false;
+    seenArt.add(candidate.url);
+    return true;
+  });
   const art = artIndex < candidates.length ? candidates[artIndex] : null;
+
+  useEffect(() => {
+    setArtIndex(0);
+  }, [bridge?.revision, modpack?.galleryUrl, uuid]);
+
+  const bridgeIconUrl = bridge?.icon?.url ?? null;
+  const [failedIconUrl, setFailedIconUrl] = useState<string | null>(null);
+  const iconUrl = bridgeIconUrl ?? modpack?.iconUrl ?? null;
+  const displayedIcon = iconUrl !== null && failedIconUrl !== iconUrl ? iconUrl : null;
 
   /* ---------- hero data ---------- */
   const panelPlayersRaw = model.stats?.players ?? model.players ?? model.playerCount;
@@ -256,6 +354,17 @@ function CardBody({ model }: { model: Model }) {
     ? ({ '--ncd-modpack': modpack.color } as React.CSSProperties)
     : undefined;
 
+  const packHint =
+    !modrinthEnabled
+      ? undefined
+      : modpackState === 'unlinked'
+        ? canDetectByName
+          ? 'No Modrinth pack linked. No strong match from the egg or server name.'
+          : 'No Modrinth pack linked. No strong match from the egg name.'
+        : modpackState === 'linked' && !modpack
+          ? 'Modrinth pack linked, but its artwork is unavailable.'
+          : undefined;
+
   return (
     <article
       className={`ncd-card ncd-bg-${identity.preset}`}
@@ -263,6 +372,8 @@ function CardBody({ model }: { model: Model }) {
       data-tone={resolveTone()}
       data-art={art?.tier ?? 'none'}
       data-modpack={modpackKey ?? undefined}
+      data-modpack-state={modpackState}
+      data-modpack-source={modpackSource ?? undefined}
       style={tintStyle}
     >
       {art && (
@@ -291,21 +402,21 @@ function CardBody({ model }: { model: Model }) {
         </div>
 
         <div className="ncd-identity">
-          {modpack?.iconUrl ? (
-            <span className="ncd-tile ncd-tile-art">
+          {displayedIcon ? (
+            <span className="ncd-tile ncd-tile-art" title={packHint}>
               <img
-                src={modpack.iconUrl}
+                src={displayedIcon}
                 alt=""
                 width={34}
                 height={34}
                 loading="lazy"
                 decoding="async"
                 referrerPolicy="no-referrer"
-                onError={() => setModpack((current) => (current ? { ...current, iconUrl: null } : current))}
+                onError={() => setFailedIconUrl(displayedIcon)}
               />
             </span>
           ) : (
-            <span className="ncd-tile" aria-hidden="true">
+            <span className="ncd-tile" aria-hidden="true" title={packHint}>
               <Glyph size={17} strokeWidth={1.75} aria-hidden={true} />
             </span>
           )}
@@ -360,6 +471,9 @@ function CardBody({ model }: { model: Model }) {
       )}
 
       <div className="ncd-foot">
+        {bridge && bridge.capabilities.plugins && bridge.pluginIcons.length > 0 ? (
+          <PluginStrip icons={bridge.pluginIcons} />
+        ) : null}
         <span className="ncd-btn">{primaryLabel}</span>
       </div>
     </article>

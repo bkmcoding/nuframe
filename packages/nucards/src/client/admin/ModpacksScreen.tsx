@@ -1,17 +1,23 @@
 import React, { useEffect, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { http, httpErrorToHuman, toast } from '@pterodactyl/sdk';
-import { resolveArtSources } from '../theme';
+import { resolveArtSources, resolveDetectByName } from '../theme';
 import {
+  MODPACK_LOADER_OPTIONS,
+  MODPACK_PAGE_SIZE,
+  MODPACK_SORT_OPTIONS,
+  formatDownloadCount,
   isHttpsImageUrl,
+  mergeModpackHits,
   modpackSearchUrl,
   parseAdminServers,
-  parseModpackHits,
   parseModpackInput,
   parseModpackProject,
+  parseModpackSearch,
   withModrinth,
   type AdminServer,
   type ModpackHit,
+  type ModpackSort,
 } from './modpacks';
 
 const API = '/api/admin/extensions/nucards';
@@ -33,6 +39,8 @@ export default function ModpacksScreen() {
   const [artFor, setArtFor] = useState<AdminServer | null>(null);
   const [modrinthOn, setModrinthOn] = useState(() => resolveArtSources().includes('modrinth'));
   const [enabling, setEnabling] = useState(false);
+  const detectByName = resolveDetectByName();
+  const unlinkedCount = rows.filter((row) => !row.modpack).length;
 
   // The API searches the whole panel, so the 50-row limit is a page, not a
   // filter. Typing asks the backend instead of hiding loaded rows.
@@ -141,6 +149,20 @@ export default function ModpacksScreen() {
         </div>
       )}
 
+      {modrinthOn && !loading && !error && unlinkedCount > 0 && (
+        <div className="ncd-admin-note ncd-admin-note-quiet">
+          <span>
+            <strong>{unlinkedCount}</strong> {unlinkedCount === 1 ? 'server has' : 'servers have'} no explicit pack link in this
+            view. Automatic egg{detectByName ? ' and name' : ''} detection may still provide artwork.
+          </span>
+          <span className="ncd-admin-meta">
+            {detectByName
+              ? 'Server-name detection is on. It only accepts one strong pack match after the egg lookup fails.'
+              : 'Enable “Detect packs from server names” in Settings to also try server names.'}
+          </span>
+        </div>
+      )}
+
       {loading ? (
         <p className="ncd-admin-muted">Loading servers…</p>
       ) : error ? (
@@ -167,9 +189,14 @@ export default function ModpacksScreen() {
               </div>
 
               <div role="cell" className="ncd-admin-cell">
-                <span className={server.modpack ? 'ncd-admin-value' : 'ncd-admin-muted'}>
-                  {server.modpack ?? 'Automatic'}
+                <span className={server.modpack ? 'ncd-admin-value' : 'ncd-admin-missing'}>
+                  {server.modpack ?? 'No pack linked'}
                 </span>
+                {!server.modpack && (
+                  <span className="ncd-admin-meta">
+                    {detectByName ? 'Automatic egg/name lookup may apply' : 'Automatic egg lookup may apply'}
+                  </span>
+                )}
                 <span className="ncd-admin-actions">
                   <button type="button" className="ncd-admin-btn" onClick={() => setModpackFor(server)}>
                     {server.modpack ? 'Change' : 'Choose pack'}
@@ -279,44 +306,80 @@ function PackDialog({
   onPick: (hit: ModpackHit) => Promise<void>;
 }) {
   const [query, setQuery] = useState('');
+  const [loader, setLoader] = useState('');
+  const [gameVersion, setGameVersion] = useState('');
+  const [sort, setSort] = useState<ModpackSort>('relevance');
   const [hits, setHits] = useState<ModpackHit[]>([]);
-  const [searching, setSearching] = useState(false);
+  const [offset, setOffset] = useState(0);
+  const [totalHits, setTotalHits] = useState(0);
+  const [searching, setSearching] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [failed, setFailed] = useState(false);
   const [picking, setPicking] = useState<string | null>(null);
   const [direct, setDirect] = useState('');
   const [directError, setDirectError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
 
+  const filtersActive = loader !== '' || gameVersion.trim() !== '' || sort !== 'relevance';
+  const hasMore = hits.length > 0 && offset + MODPACK_PAGE_SIZE < totalHits;
+
   useEffect(() => {
     const term = query.trim();
-    if (!term) {
-      setHits([]);
-      setFailed(false);
-      return;
-    }
-
+    const firstPage = offset === 0;
     const controller = new AbortController();
     const timer = setTimeout(() => {
-      setSearching(true);
+      if (firstPage) {
+        setSearching(true);
+        setLoadingMore(false);
+        setHits([]);
+        setTotalHits(0);
+      } else {
+        setLoadingMore(true);
+        setSearching(false);
+      }
       setFailed(false);
 
-      void fetch(modpackSearchUrl(term), { signal: controller.signal, headers: { Accept: 'application/json' } })
+      void fetch(
+        modpackSearchUrl(term, {
+          loader,
+          gameVersion,
+          sort,
+          offset,
+          limit: MODPACK_PAGE_SIZE,
+        }),
+        { signal: controller.signal, headers: { Accept: 'application/json' } }
+      )
         .then((response) => (response.ok ? response.json() : Promise.reject(new Error('search failed'))))
-        .then((body) => setHits(parseModpackHits(body)))
-        .catch((cause) => {
-          if ((cause as Error)?.name !== 'AbortError') {
-            setHits([]);
-            setFailed(true);
-          }
+        .then((body) => {
+          if (controller.signal.aborted) return;
+          const page = parseModpackSearch(body);
+          setHits((current) => (firstPage ? page.hits : mergeModpackHits(current, page.hits)));
+          setTotalHits(page.totalHits);
         })
-        .finally(() => setSearching(false));
+        .catch((cause) => {
+          if (controller.signal.aborted || (cause as Error)?.name === 'AbortError') return;
+          if (firstPage) setHits([]);
+          setFailed(true);
+        })
+        .finally(() => {
+          if (controller.signal.aborted) return;
+          setSearching(false);
+          setLoadingMore(false);
+        });
     }, 250);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, loader, gameVersion, sort, offset]);
+
+  const resetFilters = () => {
+    setLoader('');
+    setGameVersion('');
+    setSort('relevance');
+    setOffset(0);
+  };
 
   const submitDirect = async () => {
     const ref = parseModpackInput(direct);
@@ -366,22 +429,95 @@ function PackDialog({
           type="search"
           autoFocus
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setOffset(0);
+          }}
           placeholder="Pack name, e.g. Prominence II"
         />
       </label>
 
+      <div className="ncd-admin-search-filters">
+        <label className="ncd-admin-filter-field">
+          <span>Loader</span>
+          <select
+            value={loader}
+            onChange={(event) => {
+              setLoader(event.target.value);
+              setOffset(0);
+            }}
+          >
+            {MODPACK_LOADER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label className="ncd-admin-filter-field">
+          <span>Minecraft version</span>
+          <input
+            type="search"
+            value={gameVersion}
+            onChange={(event) => {
+              setGameVersion(event.target.value);
+              setOffset(0);
+            }}
+            placeholder="e.g. 1.20.1"
+          />
+        </label>
+
+        <label className="ncd-admin-filter-field">
+          <span>Sort by</span>
+          <select
+            value={sort}
+            onChange={(event) => {
+              setSort(event.target.value as ModpackSort);
+              setOffset(0);
+            }}
+          >
+            {MODPACK_SORT_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <button
+          type="button"
+          className="ncd-admin-btn ncd-admin-btn-quiet ncd-admin-filter-reset"
+          onClick={resetFilters}
+          disabled={!filtersActive}
+        >
+          Reset filters
+        </button>
+      </div>
+
+      <div className="ncd-admin-result-stats">
+        <span>
+          {searching
+            ? 'Searching Modrinth…'
+            : failed && hits.length === 0
+              ? 'Search unavailable'
+              : `${hits.length}${totalHits > hits.length ? ` of ${totalHits}` : ''} result${hits.length === 1 ? '' : 's'}`}
+        </span>
+        {query.trim() === '' && !filtersActive && !searching && !failed && <span>Popular modpacks</span>}
+      </div>
+
       <div className="ncd-admin-results">
-        {searching && <p className="ncd-admin-muted">Searching…</p>}
-        {!searching && failed && <p className="ncd-admin-error">Modrinth search is unavailable right now.</p>}
-        {!searching && !failed && query.trim() === '' && (
-          <p className="ncd-admin-muted">
-            Type a pack name to search, or enter a slug or Modrinth URL below. Only modpack projects are searched.
+        {searching && <p className="ncd-admin-muted">Searching Modrinth…</p>}
+        {!searching && failed && (
+          <p className="ncd-admin-error">
+            {hits.length > 0 ? 'Could not load more results.' : 'Modrinth search is unavailable right now.'}
           </p>
         )}
-        {!searching && !failed && query.trim() !== '' && hits.length === 0 && (
+        {!searching && !failed && hits.length === 0 && (
           <p className="ncd-admin-muted">
-            No modpack matched. Try fewer words, or enter its Modrinth slug or URL below.
+            {query.trim() || filtersActive
+              ? 'No modpack matched. Try fewer words, reset filters, or enter its Modrinth slug or URL below.'
+              : 'No popular modpacks returned. Enter a slug or Modrinth URL below.'}
           </p>
         )}
 
@@ -403,12 +539,28 @@ function PackDialog({
               <span className="ncd-admin-hit-title">{hit.title}</span>
               <span className="ncd-admin-meta">
                 {hit.author ? `${hit.author} · ` : ''}
+                {hit.downloads !== undefined ? `${formatDownloadCount(hit.downloads)} downloads · ` : ''}
+                {hit.versions?.length ? `${hit.versions.slice(0, 3).join(', ')} · ` : ''}
                 {hit.slug}
               </span>
             </span>
             <span className="ncd-admin-hit-cta">{picking === hit.id ? 'Saving…' : 'Use'}</span>
           </button>
         ))}
+
+        {hasMore && (
+          <button
+            type="button"
+            className="ncd-admin-btn ncd-admin-more"
+            disabled={loadingMore || searching}
+            onClick={() => {
+              setLoadingMore(true);
+              setOffset((current) => current + MODPACK_PAGE_SIZE);
+            }}
+          >
+            {loadingMore ? 'Loading more…' : 'Load more results'}
+          </button>
+        )}
       </div>
 
       <form

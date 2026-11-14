@@ -16,7 +16,8 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Responsive grid**: cards use an intrinsic 320px minimum, so a wide dashboard shows several per row and a phone shows one; hover is a gentle lift with a border highlight and reduced-motion support.
 - **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
 - **Standalone fallbacks**: fully operational whether installed independently or alongside the active `NuFrame` theme.
-- **Admin artwork page**: **Admin → NuCards** searches Modrinth and attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs.
+- **Admin artwork page**: **Admin → NuCards** searches Modrinth with loader/version filters, sorting and load-more, then attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs. Rows without a pack are marked **No pack linked** instead of pretending a lookup is configured.
+- **Shared visuals bridge**: publishes a versioned visual store and one batched, cache-first endpoint for NuNav. NuNav can show matching icons and backgrounds without importing NuCards or making its own endpoint request.
 
 ---
 
@@ -33,7 +34,7 @@ Part of the **NuPanel Modular Extension Suite**.
 
 ## Card artwork settings
 
-Three optional config keys control where card backgrounds come from. All are read from the extension config at startup; unset keys fall back to each server's seeded cover, so a fresh install needs no configuration at all and no two cards repeat.
+Optional config keys control where card backgrounds come from. All are read from the extension config at startup; unset keys fall back to each server's seeded cover, so a fresh install needs no configuration at all and no two cards repeat.
 
 The settings are declared by the extension's PHP provider and appear in **Admin → Extensions → NuCards**. Changes reach the cards after a page reload. Two per-server maps (`art` and `modpack`) are also editable from **Admin → NuCards**, which is the easier path when there are more than a couple of servers.
 
@@ -41,10 +42,12 @@ The settings are declared by the extension's PHP provider and appear in **Admin 
 
 `/panel/nucards` lists every server with a filter by name, UUID or egg. Each row has two independent actions:
 
-- **Choose pack** searches Modrinth modpacks live and stores the chosen slug in `modpack[<uuid>]`. This is the reliable answer for packs that were installed by hand (dropped in by zip/Java), where no egg or file name identifies them. When search cannot find a renamed pack, the dialog also accepts a Modrinth slug, project id, or a pasted `https://modrinth.com/modpack/…` URL; the project is confirmed before saving so a typo cannot be stored.
+- **Choose pack** searches Modrinth modpacks live and stores the chosen slug in `modpack[<uuid>]`. The picker returns 20 results at a time with **Load more**, and filters by loader and Minecraft version with relevance/downloads/follows/newest/updated sorting. This is the reliable answer for packs that were installed by hand (dropped in by zip/Java), where no egg or file name identifies them. When search cannot find a renamed pack, the dialog also accepts a Modrinth slug, project id, or a pasted `https://modrinth.com/modpack/…` URL; the project is confirmed before saving so a typo cannot be stored.
 - **Set URL** stores an `https://` image in `art[<uuid>]`, previewed before saving, and **Remove** clears it.
 
 Both writes go through `/api/admin/extensions/nucards` and land in the extension settings store, so they apply to everyone who views the dashboard — no migration, no per-card request. The page also shows a one-click **Enable Modrinth artwork** action when `artSource` does not include `modrinth`, because picked packs have no effect until it does.
+
+When Modrinth is on, rows with no explicit pack mapping say **No pack linked**; automatic egg detection may still supply artwork. A note above the table counts those rows in the current view and explains whether server-name detection is available; it does not invent a pack for a server that has none.
 
 Only root administrators can open admin screens, so the page is safe to leave enabled on a shared panel.
 
@@ -141,6 +144,21 @@ Each entry stores the project's **stable Modrinth id** next to its readable slug
 
 A partial, tied or weak match is discarded, and the card keeps its game glyph and seeded cover — a wrong pack's artwork is worse than no artwork. This tier never overrides the bundled map, `modpack` or `[modpack: …]`.
 
+### `detectByName` — opt-in server-name fallback
+
+Off by default. When enabled, a card that still has no pack after config, description tags, the bundled map and the egg search may search Modrinth using meaningful words from the **server name**. It is deliberately stricter than the egg fallback:
+
+- It still requires every meaningful word to appear in exactly one candidate title; ties and partial matches are rejected.
+- A single-word match must be at least seven characters, so a server called `Atlas` cannot inherit a pack tile while `Cobblemon` or `RLCraft` can.
+- Server noise such as `SMP`, `Network`, `Community`, `Survival`, `Modded` and loader words is removed before searching.
+- It only runs for Minecraft or unidentified eggs; a Rust server briefly named after a pack cannot inherit Minecraft art.
+
+```json
+{ "artSource": ["preset", "modrinth"], "detectByName": true }
+```
+
+Name results have their own cache, so a loose egg match is never reused as a name match. If no strong result exists, the preset cover remains and the tile title says that no Modrinth pack is linked.
+
 **Reality check:** several very popular packs — ATM9, ATM10, Vault Hunters, RLCraft, and the CurseForge editions of Better MC — are CurseForge-only (or named differently) on Modrinth, so no automatic mapping exists for them. For those, set `modpack` explicitly if the pack exists on Modrinth under another name, or use `art` / `artByEgg` with your own image.
 
 ---
@@ -199,6 +217,144 @@ These live in the same config and are usually set once, panel-wide:
 | `showAddress` | `true` / `false` | `false` |
 
 `tone` is a NuCards fallback: the active NuFrame theme's `data-nf-tone` wins, and NuCards uses its own config value when the theme is inactive. Card backdrop and density are NuFrame-only settings; the panel writes `data-nf-bg` and `data-nf-density` onto `<html>` before first paint, the theme stylesheet applies the backdrop to `.ncd-card`, and NuCards consumes the density-derived `--nf-space-card` and spacing tokens. NuCards does not define duplicate background or density settings. While NuFrame is active, its backdrop setting overrides the per-egg `ncd-bg-*` presets; with the classic theme, those per-egg backgrounds remain in effect.
+
+---
+
+## Shared visuals bridge (Phase 1)
+
+NuCards owns the visual data; NuNav only reads it. The dashboard request never
+performs a third-party Modrinth lookup.
+
+### Client store
+
+NuCards installs one versioned store during `setup`, before registering the
+dashboard views:
+
+```ts
+window.__nuPanelVisualsV1
+```
+
+It is version `1`, keyed by server UUID, and exposes `ensure`, `get`,
+`getSnapshot`, `subscribe` and `invalidate`. `ServerList` primes the visible
+server set with one `ensure` call; each card subscribes to the store rather than
+fetching its own visual. Calls are normalized and deduplicated into batches of
+at most 100 UUIDs.
+
+After installation, setup dispatches `nupanel:visuals-ready` with
+`{ version: 1, storeId }`. A NuNav bundle that loads later can bind to the same
+store without polling. When NuCards is not installed, NuNav keeps its initials
+fallback.
+
+### `GET /api/client/extensions/nucards/visuals`
+
+```text
+GET /api/client/extensions/nucards/visuals?servers[]=<uuid>&servers[]=<uuid>
+```
+
+This is a panel client API route. It uses the signed-in user's session, the
+normal client API middleware and the standard client throttle. UUIDs are
+filtered through the user's accessible servers; unknown or inaccessible UUIDs
+are omitted rather than returning a per-server `403`, so the endpoint cannot be
+used to probe another account's servers.
+
+- `servers` must be an array and may contain at most 100 entries; a larger
+  request returns `400`. Malformed UUIDs are ignored.
+- A successful response always has `schemaVersion: 1`, `generatedAt`, and a
+  `servers` object keyed by UUID. An empty `servers` object means no requested
+  server had a visual; it is not an error.
+- The server builds background candidates from local config, the server
+  description's banner tag, optional Steam art and cached Modrinth metadata. It
+  reads no JAR files and makes no third-party request while serving the
+  endpoint.
+- `pluginIcons` contains entries only when the user has `file.read` permission
+  for that server; otherwise it is empty and `capabilities.plugins` is `false`.
+
+Example response:
+
+```json
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-11-14T12:00:00Z",
+  "servers": {
+    "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": {
+      "revision": "…",
+      "identity": {
+        "label": "Minecraft",
+        "glyph": "gamepad",
+        "gameKey": "minecraft"
+      },
+      "background": {
+        "candidates": [
+          { "url": "https://cdn.example.com/banner.png", "source": "config" }
+        ]
+      },
+      "icon": null,
+      "pluginIcons": [],
+      "capabilities": { "plugins": true }
+    }
+  }
+}
+```
+
+Responses carry `Cache-Control: private, no-cache` and an `ETag`. A matching
+`If-None-Match` returns `304`, so the client can refresh freshness without
+re-downloading unchanged artwork. Either a `404` (for example, an older NuCards
+backend without this route) or a `401`/`403` makes the client store terminal for
+that page session; cards keep their local artwork and NuNav keeps its initials.
+Image failures are handled separately by the UI candidate chain and do not
+disable the bridge.
+
+### Warming caches with `nucards:visuals:warm`
+
+Because the endpoint is cache-first, third-party metadata is warmed explicitly:
+
+```bash
+# Warm every server
+php artisan nucards:visuals:warm
+
+# Warm one server by UUID or identifier
+php artisan nucards:visuals:warm 3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88
+php artisan nucards:visuals:warm atlas
+
+# Re-read the plugin manifest instead of using its short cache
+php artisan nucards:visuals:warm atlas --force
+```
+
+For each selected server the command:
+
+1. resolves a configured or auto-detected Modrinth modpack, when present, and
+   caches its project metadata (icon, gallery image and title);
+2. reads `.nucards/plugins.json` through Wings, if present; and
+3. resolves the manifest's SHA-512 hashes through Modrinth and caches up to
+   eight verified plugin icons.
+
+Run it after changing a pack mapping, installing or updating plugins, or writing
+a plugin manifest. It never scans JARs. `--force` bypasses the manifest cache
+and refreshes the server's plugin-icon cache immediately; Modrinth project
+metadata may still be reused from its 24-hour cache. A missing or invalid
+manifest clears that server's cached plugin icons. Per-server failures are
+reported and the command continues with the next server.
+
+The manifest is optional and lives at `.nucards/plugins.json` in the server
+directory. It is untrusted input and must use this shape:
+
+```json
+{
+  "schemaVersion": 1,
+  "plugins": {
+    "worldguard": {
+      "file": "worldguard-bukkit-7.0.9.jar",
+      "sha512": "<128 hexadecimal characters>",
+      "projectId": "9hx3g0l2",
+      "name": "WorldGuard"
+    }
+  }
+}
+```
+
+`file` is a plain `.jar` filename used for display, `sha512` is required for an
+automatic icon, and `projectId` and `name` are optional. The hash must match a
+Modrinth version for the icon to be treated as verified.
 
 ---
 

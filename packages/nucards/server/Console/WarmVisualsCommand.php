@@ -1,0 +1,82 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NuCards\Console;
+
+use Illuminate\Console\Command;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
+use NuCards\Visuals\ModpackCatalog;
+use NuCards\Visuals\ModrinthClient;
+use NuCards\Visuals\PluginManifestReader;
+use NuCards\Visuals\VisualSettings;
+use Pterodactyl\Models\Server;
+use Throwable;
+
+/**
+ * Third-party work happens here, never inline on the dashboard request. Run
+ * after installing packs or writing `.nucards/plugins.json`.
+ */
+final class WarmVisualsCommand extends Command
+{
+    protected $signature = 'nucards:visuals:warm
+        {server? : Server UUID or identifier to warm}
+        {--force : Re-read manifests and replace cached plugin icons}';
+
+    protected $description = 'Warm NuCards modpack and plugin manifest caches without scanning JAR files';
+
+    public function handle(PluginManifestReader $reader, ModrinthClient $modrinth): int
+    {
+        $settings = VisualSettings::load();
+        $needle = $this->argument('server');
+        $force = (bool) $this->option('force');
+
+        $query = Server::query()
+            ->with(['egg:id,name', 'egg.tags:id,slug'])
+            ->orderBy('id');
+
+        if (is_string($needle) && $needle !== '') {
+            $query->where(static function (Builder $builder) use ($needle): void {
+                $builder->where('uuid', $needle)->orWhere('identifier', $needle);
+            });
+        }
+
+        $servers = $query->get();
+        if ($servers->isEmpty()) {
+            $this->warn('No matching servers found.');
+
+            return self::SUCCESS;
+        }
+
+        $warmed = 0;
+        foreach ($servers as $server) {
+            try {
+                $target = ModpackCatalog::targetFor($server, $settings);
+                if ($target !== null) {
+                    $modrinth->warmProject($target);
+                }
+
+                $manifest = $reader->read($server, $force);
+                if ($manifest === null) {
+                    Cache::forget(PluginManifestReader::iconsCacheKey($server->uuid));
+                } else {
+                    $icons = $modrinth->resolvePluginIcons($manifest['plugins']);
+                    Cache::put(
+                        PluginManifestReader::iconsCacheKey($server->uuid),
+                        $icons,
+                        now()->addMinutes(24 * 60)
+                    );
+                }
+
+                $warmed++;
+            } catch (Throwable $exception) {
+                $this->warn("Could not warm {$server->uuid}: {$exception->getMessage()}");
+            }
+        }
+
+        $this->info("Warmed visual metadata for {$warmed} server(s).");
+
+        return self::SUCCESS;
+    }
+}

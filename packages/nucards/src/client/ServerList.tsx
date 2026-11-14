@@ -1,6 +1,7 @@
 import React from 'react';
 import { PanelLink, type ServerListModel } from '@pterodactyl/sdk';
 import ServerCard from './ServerCard';
+import { useVisualBatch } from './visuals/useServerVisual';
 
 /**
  * The stock dashboard is one full-width row per server. NuCards turns that
@@ -18,6 +19,7 @@ export default function ServerList({
   const pagination = model.pagination;
   const total = model.totals?.servers ?? pagination?.total ?? model.servers.length;
   const running = model.totals?.runningOnPage;
+  useVisualBatch(model.servers.map((item) => item.uuid));
 
   return (
     <div className={`ncd-list${className ? ` ${className}` : ''}`}>

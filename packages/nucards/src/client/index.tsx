@@ -3,11 +3,15 @@ import ServerCard from './ServerCard';
 import ServerList from './ServerList';
 import ModpacksScreen from './admin/ModpacksScreen';
 import { setNuCardsConfig } from './theme';
+import { installVisualStore } from './visuals/store';
 import './styles.css';
 
 export default definePterodactylExtension({
   setup(context) {
     const extId = context?.meta?.id || 'nucards';
+    // Install before view registration: server pages and NuNav can then find
+    // the same store even when no server list is mounted.
+    installVisualStore();
     setNuCardsConfig(context?.config);
 
     // Current Panels expose views.override; older betas expose

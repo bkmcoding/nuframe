@@ -7,7 +7,7 @@ import {
   normalizeHost,
   stripTags,
 } from '../src/client/tags';
-import { resolveModpackTarget, resolvePlayerHost, setNuCardsConfig } from '../src/client/theme';
+import { resolveDetectByName, resolveModpackTarget, resolvePlayerHost, setNuCardsConfig } from '../src/client/theme';
 import { matchModpack } from '../src/client/modpackSlugs';
 import { lookupKeys } from '../src/client/modrinth';
 
@@ -219,6 +219,14 @@ describe('matchModpack', () => {
 
 describe('resolveModpackTarget', () => {
   beforeEach(() => setNuCardsConfig({}));
+
+  it('keeps server-name detection off unless explicitly enabled', () => {
+    expect(resolveDetectByName()).toBe(false);
+    setNuCardsConfig({ detectByName: true });
+    expect(resolveDetectByName()).toBe(true);
+    setNuCardsConfig({ detectByName: 'true' });
+    expect(resolveDetectByName()).toBe(false);
+  });
 
   it('returns both keys for a bundled pack', () => {
     expect(resolveModpackTarget('uuid-1', 'Fabulously Optimized')).toEqual({
