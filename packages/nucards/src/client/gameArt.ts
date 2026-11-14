@@ -8,7 +8,7 @@
  *   1. an admin-configured URL per server or per game
  *   2. the Steam CDN, which needs no key (probed: 200, image/jpeg,
  *      access-control-allow-origin: *, 16.5 kB, 7-day cache)
- *   3. a bundled procedural motif (data URI, cannot fail)
+ *   3. a seeded per-server cover generated locally (data URI, cannot fail)
  */
 
 export type ArtSource = 'preset' | 'steam' | 'modrinth';

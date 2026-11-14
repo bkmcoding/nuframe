@@ -95,6 +95,12 @@ export function resolveHero(input: HeroInput): Hero {
   const uptime = formatUptime(uptimeMs);
   if (uptime) return { label: 'Uptime', value: uptime, source: 'uptime' };
 
-  const label = state === 'starting' ? 'Starting' : state === 'stopping' ? 'Stopping' : 'Unknown';
+  const label = state === 'running'
+    ? 'Running'
+    : state === 'starting'
+      ? 'Starting'
+      : state === 'stopping'
+        ? 'Stopping'
+        : 'Unknown';
   return stateHero(label);
 }

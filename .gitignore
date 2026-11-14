@@ -5,3 +5,4 @@ release/
 *.zip
 .DS_Store
 .superpowers/
+.local/

@@ -102,7 +102,7 @@ describe('bannerParser', () => {
   describe('resolveArtChain', () => {
     beforeEach(() => setNuCardsConfig({}));
 
-    it('always ends on the procedural motif so a card can never be empty', () => {
+    it('always ends on the seeded cover so a card can never be empty', () => {
       const identity = resolveEggIdentity('Paper');
       const chain = resolveArtChain({
         uuid: 'abc',

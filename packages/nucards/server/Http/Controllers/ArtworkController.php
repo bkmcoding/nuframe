@@ -38,7 +38,9 @@ class ArtworkController extends Controller
             })
             ->orderBy('name')
             ->limit(self::MAX_SERVERS)
-            ->get(['uuid', 'name', 'egg_id']);
+            // Server::$with eager-loads allocation, so allocation_id must be
+            // selected even though this screen only reads the egg.
+            ->get(['uuid', 'name', 'egg_id', 'allocation_id']);
 
         $values = $settings->all();
         $modpacks = $this->map($values['modpack'] ?? '{}');

@@ -91,6 +91,14 @@ describe('resolveHero', () => {
     expect(resolveHero({ state: 'starting', now: NOW }).value).toBe('Starting');
     expect(resolveHero({ state: 'stopping', now: NOW }).value).toBe('Stopping');
   });
+
+  it('calls a running server running when the panel exposes no uptime', () => {
+    expect(resolveHero({ state: 'running', now: NOW })).toMatchObject({
+      label: 'Status',
+      value: 'Running',
+      source: 'state',
+    });
+  });
 });
 
 describe('description tags', () => {

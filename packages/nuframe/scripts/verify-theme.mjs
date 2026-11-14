@@ -10,6 +10,8 @@ const packageJson = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 
 const sourcePath = path.join(root, 'src', 'theme.css');
 const outputPath = path.join(root, 'dist', 'theme.css');
 const failures = [];
+const manifestSchemaUrl =
+  'https://raw.githubusercontent.com/pterodactyl/panel/v2.0.0-beta.2/packages/sdk/manifest.schema.json';
 
 const fail = (message) => {
   failures.push(message);
@@ -117,20 +119,50 @@ const audit = (tokens, tone, foreground, background, minimum) => {
   return 1;
 };
 
+const allowedSettingFields = new Set([
+  'type',
+  'label',
+  'help',
+  'tab',
+  'default',
+  'token',
+  'attribute',
+  'options',
+]);
+
 const assertSetting = (key, expectedAttribute, expectedDefault, expectedOptions) => {
   const setting = manifest.theme?.settings?.[key];
   expect(setting !== undefined, `theme.settings.${key} is missing`);
   if (!setting) return;
   expect(setting.type === 'select', `theme.settings.${key}.type must be select`);
   expect(setting.attribute === expectedAttribute, `theme.settings.${key}.attribute must be ${expectedAttribute}`);
+  expect(
+    typeof setting.attribute === 'string' && /^data-[a-z][a-z0-9-]{0,58}$/.test(setting.attribute),
+    `theme.settings.${key}.attribute must match the panel's data attribute pattern`
+  );
+  expect(typeof setting.label === 'string' && setting.label.trim().length > 0, `theme.settings.${key}.label is required`);
+  expect(typeof setting.help === 'string' && setting.help.trim().length > 0, `theme.settings.${key}.help is required`);
+  expect(typeof setting.tab === 'string' && setting.tab.trim().length > 0, `theme.settings.${key}.tab is required`);
   expect(setting.default === expectedDefault, `theme.settings.${key}.default must be ${expectedDefault}`);
+  expect(
+    setting.options !== null && typeof setting.options === 'object' && !Array.isArray(setting.options),
+    `theme.settings.${key}.options must be an object`
+  );
+  expect(
+    Object.hasOwn(setting.options ?? {}, expectedDefault),
+    `theme.settings.${key}.default must be one of its options`
+  );
   expect(
     JSON.stringify(Object.keys(setting.options ?? {})) === JSON.stringify(expectedOptions),
     `theme.settings.${key}.options must be exactly ${expectedOptions.join(', ')}`
   );
+  for (const field of Object.keys(setting)) {
+    expect(allowedSettingFields.has(field), `theme.settings.${key}.${field} is not allowed by the SDK schema`);
+  }
 };
 
 // Manifest and build checks.
+expect(manifest.$schema === manifestSchemaUrl, `extension.json $schema must be ${manifestSchemaUrl}`);
 expect(manifest.id === 'nuframe', 'extension.json id must be nuframe');
 expect(manifest.type === 'theme', 'extension.json type must be theme');
 expect(manifest.version === '2.0.0', 'extension.json version must be 2.0.0');
@@ -142,10 +174,23 @@ expect(
   JSON.stringify(manifest.theme?.schemes) === JSON.stringify(['dark']),
   'theme.schemes must be ["dark"]'
 );
+expect(manifest.ui === undefined, 'a theme manifest must not define ui');
+for (const field of Object.keys(manifest.theme ?? {})) {
+  expect(
+    ['extends', 'stylesheet', 'schemes', 'settings'].includes(field),
+    `theme.${field} is not allowed by the SDK schema`
+  );
+}
 
 assertSetting('tone', 'data-nf-tone', 'rosy', ['rosy', 'ebony', 'taupe', 'indigo', 'lavender']);
 assertSetting('background', 'data-nf-bg', 'wash', ['wash', 'grid', 'weave', 'glow', 'none']);
 assertSetting('density', 'data-nf-density', 'comfortable', ['comfortable', 'compact']);
+
+const emittedAttributes = Object.values(manifest.theme?.settings ?? {}).map((setting) => setting.attribute);
+expect(
+  JSON.stringify(emittedAttributes) === JSON.stringify(['data-nf-tone', 'data-nf-bg', 'data-nf-density']),
+  'the panel must emit data-nf-tone, data-nf-bg and data-nf-density exactly once each'
+);
 
 expect(fs.existsSync(sourcePath), 'src/theme.css is missing');
 expect(fs.existsSync(outputPath), 'dist/theme.css is missing; run npm run build');
@@ -526,20 +571,21 @@ for (const preset of expectedBackgrounds) {
 
 expect(backgroundImages.size === 4, 'wash, grid, weave and glow must be four distinct treatments');
 
-// NuCards consumes the tone attribute and the density tokens. The card backdrop
-// is applied by the theme stylesheet's .ncd-card hook, not by NuCards JavaScript.
+// NuCards consumes every emitted attribute through the shared contract:
+// data-nf-tone is read directly, data-nf-bg targets .ncd-card::before, and
+// data-nf-density supplies the --nf-space-card / --nf-gap tokens.
 const nucardsClient = path.resolve(root, '..', 'nucards', 'src', 'client');
 const nucardsThemePath = path.join(nucardsClient, 'theme.ts');
 const nucardsStylesPath = path.join(nucardsClient, 'styles.css');
-if (fs.existsSync(nucardsThemePath)) {
-  const consumer = fs.readFileSync(nucardsThemePath, 'utf8');
-  expect(consumer.includes("readAttr('data-nf-tone')"), 'NuCards must still read data-nf-tone');
-}
-if (fs.existsSync(nucardsStylesPath)) {
-  const consumer = fs.readFileSync(nucardsStylesPath, 'utf8');
-  expect(consumer.includes('var(--nf-space-card'), 'NuCards density must still read --nf-space-card');
-  expect(consumer.includes('var(--nf-gap'), 'NuCards density must still read --nf-gap');
-}
+const nucardsTheme = fs.existsSync(nucardsThemePath) ? fs.readFileSync(nucardsThemePath, 'utf8') : '';
+const nucardsStyles = fs.existsSync(nucardsStylesPath) ? fs.readFileSync(nucardsStylesPath, 'utf8') : '';
+
+expect(fs.existsSync(nucardsThemePath), 'NuCards theme.ts is missing; the consumer contract cannot be verified');
+expect(fs.existsSync(nucardsStylesPath), 'NuCards styles.css is missing; the consumer contract cannot be verified');
+expect(nucardsTheme.includes("readAttr('data-nf-tone')"), 'NuCards must read data-nf-tone');
+expect(nucardsStyles.includes('.ncd-card::before'), 'NuCards must expose the .ncd-card::before hook used by data-nf-bg');
+expect(nucardsStyles.includes('var(--nf-space-card'), 'NuCards must consume --nf-space-card from data-nf-density');
+expect(nucardsStyles.includes('var(--nf-gap'), 'NuCards must consume --nf-gap from data-nf-density');
 
 if (failures.length > 0) {
   console.error(`NuFrame theme verification failed:\n- ${failures.join('\n- ')}`);
@@ -551,6 +597,7 @@ console.log(`- Manifest: theme v${manifest.version}, ${Object.keys(manifest.them
 console.log(`- Tones: ${expectedToneNames.join(', ')}`);
 console.log(`- Backgrounds: ${expectedBackgrounds.join(', ')}`);
 console.log(`- Densities: ${Object.keys(expectedDensities).join(', ')}`);
+console.log('- NuCards contract: data-nf-tone, data-nf-bg, data-nf-density');
 console.log(`- Global tokens: ${hostTokens.length}`);
 console.log(`- Contrast checks: ${checks} passed`);
 console.log(`- Stylesheet: dist/theme.css (${Buffer.byteLength(output)} bytes)`);
