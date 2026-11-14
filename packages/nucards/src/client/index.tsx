@@ -1,0 +1,37 @@
+import { definePterodactylExtension } from '@pterodactyl/sdk';
+import ServerCard from './ServerCard';
+import ServerList from './ServerList';
+import ModpacksScreen from './admin/ModpacksScreen';
+import { setNuCardsConfig } from './theme';
+import './styles.css';
+
+export default definePterodactylExtension({
+  setup(context) {
+    const extId = context?.meta?.id || 'nucards';
+    setNuCardsConfig(context?.config);
+
+    // Current Panels expose views.override; older betas expose
+    // components.replace. Both are declared in extension.json.
+    if (context?.views && typeof context.views.override === 'function') {
+      context.views.override('dashboard.serverCard', ServerCard);
+      context.views.override('dashboard.serverList', ServerList);
+    } else if (context?.components && typeof context.components.replace === 'function') {
+      context.components.replace('dashboard.serverCard', {
+        load: () => Promise.resolve({ default: ServerCard }),
+      });
+    } else {
+      console.warn(`[${extId}] This Panel exposes neither views.override nor components.replace.`);
+    }
+
+    if (context?.screens && typeof context.screens.register === 'function') {
+      // Static import on purpose: the entry must stay a single self-contained
+      // file. A dynamic import here makes Rollup emit a hashed sibling chunk,
+      // and the Panel only publishes ui.entry.
+      context.screens.register('modpacks', () => Promise.resolve({ default: ModpacksScreen }));
+    }
+
+    console.info(`[${extId}] NuCards v2 initialized`);
+  },
+});
+
+export { ServerCard };

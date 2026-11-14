@@ -1,5 +1,7 @@
 node_modules/
 dist/
+release/
 *.pteroext
 *.zip
 .DS_Store
+.superpowers/

@@ -1,0 +1,327 @@
+/**
+ * NuCards theme layer.
+ *
+ * Contract with nuframe (see docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md):
+ * nuframe writes `data-nf-tone` / `data-nf-bg` on <html>; this module reads those
+ * attributes and falls back to sane defaults when nuframe is disabled.
+ *
+ * Artwork is resolved as an ordered chain so a blocked CSP, a dead URL or a
+ * missing game id degrades one tier instead of producing an empty card.
+ */
+
+import { ART_SOURCES, matchGameKey, steamAppId, steamHeaderUrls, type ArtSource } from './gameArt';
+import { motifFor } from './patterns';
+import { matchModpack } from './modpackSlugs';
+import { isPrivateHost, normalizeHost, parseModpackTag, parsePlayersTag } from './tags';
+
+export const TONES = ['rosy', 'ebony', 'taupe', 'indigo', 'lavender'] as const;
+export const BACKGROUND_PRESETS = ['wash', 'grid', 'weave', 'glow', 'none'] as const;
+
+export type Tone = (typeof TONES)[number];
+export type BackgroundPreset = (typeof BACKGROUND_PRESETS)[number];
+
+export type ArtTier = 'config' | 'egg' | 'description' | 'steam' | 'motif';
+
+export interface ArtCandidate {
+  url: string;
+  tier: ArtTier;
+}
+
+export interface NuCardsConfig {
+  tone?: unknown;
+  background?: unknown;
+  density?: unknown;
+  artSource?: unknown;
+  art?: unknown;
+  artByEgg?: unknown;
+  modpack?: unknown;
+  playersProvider?: unknown;
+  playersHosts?: unknown;
+  playersMaxAge?: unknown;
+  readPlayersTag?: unknown;
+  backgrounds?: unknown;
+  showAddress?: unknown;
+}
+
+let config: NuCardsConfig = {};
+
+/** Called once from setup(); config is untyped (`Record<string, unknown>`). */
+export function setNuCardsConfig(raw: unknown): void {
+  config = (raw && typeof raw === 'object' ? raw : {}) as NuCardsConfig;
+}
+
+function isOneOf<T extends string>(value: unknown, allowed: readonly T[]): value is T {
+  return typeof value === 'string' && (allowed as readonly string[]).includes(value);
+}
+
+function readAttr(name: string): string | null {
+  if (typeof document === 'undefined') return null;
+  return document.documentElement.getAttribute(name);
+}
+
+export function resolveTone(): Tone {
+  const fromDom = readAttr('data-nf-tone');
+  if (isOneOf(fromDom, TONES)) return fromDom;
+  if (isOneOf(config.tone, TONES)) return config.tone;
+  return 'rosy';
+}
+
+export function resolveDefaultBackground(): BackgroundPreset {
+  const fromDom = readAttr('data-nf-bg');
+  if (isOneOf(fromDom, BACKGROUND_PRESETS)) return fromDom;
+  if (isOneOf(config.background, BACKGROUND_PRESETS)) return config.background;
+  return 'wash';
+}
+
+/** `artSource` accepts one name or a list; unknown entries are dropped. */
+export function resolveArtSources(): ArtSource[] {
+  const raw = config.artSource;
+  const list = Array.isArray(raw) ? raw : typeof raw === 'string' ? [raw] : [];
+  const valid = list.filter((value): value is ArtSource => isOneOf(value, ART_SOURCES));
+  return valid.length ? Array.from(new Set(valid)) : ['preset'];
+}
+
+/* ------------------------------------------------------------
+   Modpack identity (Modrinth)
+   ------------------------------------------------------------ */
+
+/** A Modrinth reference: id is stable, slug is readable. Either may be absent. */
+export interface ModpackTarget {
+  id: string | null;
+  slug: string | null;
+}
+
+const MODRINTH_ID = /^[A-Za-z0-9]{8}$/;
+
+/** Configured values may be either an id or a slug; classify before lookup. */
+function classifyModpackTarget(value: string): ModpackTarget | null {
+  const trimmed = value.trim();
+  if (MODRINTH_ID.test(trimmed)) return { id: trimmed, slug: null };
+  if (/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(trimmed)) return { id: null, slug: trimmed };
+  return null;
+}
+
+/**
+ * config.modpack[uuid] → [modpack: slug|id] → verified bundled map.
+ * The bundled map returns both keys so a renamed slug cannot break lookups.
+ */
+export function resolveModpackTarget(
+  uuid: string,
+  eggName?: string,
+  dockerImage?: string,
+  description?: string
+): ModpackTarget | null {
+  const perServer = readMap(config.modpack)[uuid];
+  if (typeof perServer === 'string') {
+    const target = classifyModpackTarget(perServer);
+    if (target) return target;
+  }
+
+  const fromTag = parseModpackTag(description);
+  if (fromTag) {
+    const target = classifyModpackTarget(fromTag);
+    if (target) return target;
+  }
+
+  const bundled = matchModpack(eggName, dockerImage);
+  return bundled ? { id: bundled.id, slug: bundled.slug } : null;
+}
+
+/* ------------------------------------------------------------
+   Player counts (provider lookup)
+   ------------------------------------------------------------ */
+
+export type PlayersProvider = 'none' | 'mcsrvstat';
+
+export interface PlayersSettings {
+  provider: PlayersProvider;
+  hosts: Record<string, string>;
+  maxAgeMs: number;
+}
+
+const DEFAULT_PLAYERS_MAX_AGE_S = 300;
+
+export function resolvePlayersSettings(): PlayersSettings {
+  const provider: PlayersProvider = config.playersProvider === 'mcsrvstat' ? 'mcsrvstat' : 'none';
+
+  const rawAge = config.playersMaxAge;
+  const seconds =
+    typeof rawAge === 'number' && Number.isFinite(rawAge) && rawAge > 0
+      ? Math.min(rawAge, 86_400)
+      : DEFAULT_PLAYERS_MAX_AGE_S;
+
+  return {
+    provider,
+    hosts: readMap(config.playersHosts) as Record<string, string>,
+    maxAgeMs: seconds * 1000,
+  };
+}
+
+/** config.playersHosts[uuid] → [players: host] → allocation ip:port. */
+export function resolvePlayerHost(
+  uuid: string,
+  allocation: { ip?: string | null; port?: number | string | null },
+  description?: string
+): string | null {
+  const configured = readMap(config.playersHosts)[uuid];
+  if (typeof configured === 'string') {
+    const host = normalizeHost(configured);
+    if (host) return host;
+  }
+
+  const tagged = parsePlayersTag(description);
+  if (tagged?.host) return tagged.host;
+
+  // Auto-derive only from a publicly routable allocation. A node's internal
+  // address must never be sent to a third party, and the lookup could not
+  // succeed from outside the network anyway.
+  const ip = allocation.ip;
+  if (typeof ip === 'string' && ip.trim()) {
+    const derived = normalizeHost(allocation.port ? `${ip}:${allocation.port}` : ip);
+    if (derived && !isPrivateHost(derived)) return derived;
+  }
+
+  return null;
+}
+
+/** Only honoured when `readPlayersTag` is on: manually maintained, stale-prone. */
+export function resolveTaggedPlayers(description?: string): { online: number; max: number | null } | null {
+  if (config.readPlayersTag !== true) return null;
+  const tag = parsePlayersTag(description);
+  return tag?.counts ?? null;
+}
+
+function asHttpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string') return null;
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === 'https:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function readMap(value: unknown): Record<string, unknown> {
+  let parsed = value;
+
+  // Map settings are stored as JSON text so the Panel's textarea form can edit
+  // them; the panel hands the value over as that same string.
+  if (typeof value === 'string') {
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      parsed = null;
+    }
+  }
+
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
+}
+
+/* ------------------------------------------------------------
+   Egg identity — eyebrow label, glyph and preset hint.
+   ------------------------------------------------------------ */
+
+export type GlyphKey = 'gamepad' | 'flame' | 'boxes' | 'leaf' | 'sparkles' | 'server';
+
+export interface EggIdentity {
+  label: string;
+  preset: BackgroundPreset;
+  glyph: GlyphKey;
+  gameKey: string | null;
+}
+
+const IDENTITY_BY_GAME: Readonly<Record<string, Omit<EggIdentity, 'gameKey'>>> = {
+  minecraft: { label: 'Minecraft', preset: 'grid', glyph: 'gamepad' },
+  rust: { label: 'Rust', preset: 'glow', glyph: 'flame' },
+  ark: { label: 'ARK', preset: 'weave', glyph: 'boxes' },
+  valheim: { label: 'Valheim', preset: 'weave', glyph: 'leaf' },
+  palworld: { label: 'Palworld', preset: 'wash', glyph: 'sparkles' },
+  '7dtd': { label: '7 Days to Die', preset: 'weave', glyph: 'boxes' },
+  terraria: { label: 'Terraria', preset: 'grid', glyph: 'sparkles' },
+  gmod: { label: 'Garry’s Mod', preset: 'wash', glyph: 'gamepad' },
+  zomboid: { label: 'Project Zomboid', preset: 'weave', glyph: 'boxes' },
+  dayz: { label: 'DayZ', preset: 'glow', glyph: 'boxes' },
+  satisfactory: { label: 'Satisfactory', preset: 'grid', glyph: 'boxes' },
+  squad: { label: 'Squad', preset: 'weave', glyph: 'gamepad' },
+  cs2: { label: 'Counter-Strike 2', preset: 'glow', glyph: 'gamepad' },
+  conan: { label: 'Conan Exiles', preset: 'weave', glyph: 'boxes' },
+  forest: { label: 'The Forest', preset: 'weave', glyph: 'leaf' },
+  vrising: { label: 'V Rising', preset: 'glow', glyph: 'sparkles' },
+};
+
+const FALLBACK_IDENTITY: Omit<EggIdentity, 'gameKey'> = {
+  label: 'Server',
+  preset: 'wash',
+  glyph: 'server',
+};
+
+export function resolveEggIdentity(
+  eggName?: string,
+  dockerImage?: string,
+  eggTags?: readonly string[] | string,
+  invocation?: string
+): EggIdentity {
+  const tags = Array.isArray(eggTags) ? eggTags.join(' ') : eggTags;
+  const extra = [tags, invocation].filter(Boolean).join(' ');
+  const gameKey = matchGameKey(eggName, dockerImage, extra);
+  const identity = (gameKey && IDENTITY_BY_GAME[gameKey]) || FALLBACK_IDENTITY;
+  return { ...identity, gameKey };
+}
+
+/* ------------------------------------------------------------
+   Art chain
+   ------------------------------------------------------------ */
+
+export interface ArtChainInput {
+  uuid: string;
+  eggName?: string;
+  dockerImage?: string;
+  descriptionUrl: string | null;
+  identity: EggIdentity;
+}
+
+/**
+ * Ordered candidates, highest priority first:
+ *   config.art[uuid] → config.artByEgg[key] → description tag →
+ *   Steam CDN (opt-in) → procedural motif (always present).
+ *
+ * The caller walks the list on image error; the motif is the terminal tier.
+ */
+export function resolveArtChain(input: ArtChainInput): ArtCandidate[] {
+  const chain: ArtCandidate[] = [];
+  const seen = new Set<string>();
+  const push = (url: string | null, tier: ArtTier) => {
+    if (!url || seen.has(url)) return;
+    seen.add(url);
+    chain.push({ url, tier });
+  };
+
+  const perServer = readMap(config.art);
+  push(asHttpsUrl(perServer[input.uuid]), 'config');
+
+  if (input.identity.gameKey) {
+    const perEgg = readMap(config.artByEgg);
+    push(asHttpsUrl(perEgg[input.identity.gameKey]), 'egg');
+  }
+
+  push(asHttpsUrl(input.descriptionUrl), 'description');
+
+  // Steam is opt-in: one of the tiers that makes a third-party request.
+  if (resolveArtSources().includes('steam') && input.identity.gameKey) {
+    const appId = steamAppId(input.identity.gameKey);
+    if (appId) {
+      // Both hosts are pushed so a Steam host rename degrades instead of failing.
+      for (const url of steamHeaderUrls(appId)) push(url, 'steam');
+    }
+  }
+
+  // Terminal tier: a data URI that cannot 404 and needs no network.
+  push(motifFor(input.identity.gameKey), 'motif');
+  return chain;
+}
+
+export function shouldShowAddress(): boolean {
+  return config.showAddress === true;
+}

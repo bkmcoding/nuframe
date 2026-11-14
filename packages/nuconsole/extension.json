@@ -1,0 +1,19 @@
+{
+  "$schema": "https://pterodactyl.io/schema/extension.json",
+  "id": "nuconsole",
+  "name": "NuConsole",
+  "version": "1.0.0",
+  "description": "Terminal ergonomics, category filtering, quick commands, and search overlay for Pterodactyl 2.0",
+  "author": "bkmcoding",
+  "license": "MIT",
+  "icon": "terminal",
+  "requires": {
+    "panel": ">=2.0.0-dev",
+    "sdk": ">=1.0.0"
+  },
+  "ui": {
+    "entry": "dist/client.js",
+    "mode": "native",
+    "prefix": "nc"
+  }
+}
