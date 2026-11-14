@@ -160,9 +160,9 @@ host-token map stays shared. `--nf-*` tokens and `nf-*` helper classes remain.
 ## 5. Build, Packaging & Distribution
 
 Every workspace package contains its own `extension.json` and `package.json`.
-NuCards, NuConsole and NuNav also carry `vite.config.ts` and
-`tailwind.config.ts`; NuFrame is plain CSS built with PostCSS and has no Vite
-config or client entry.
+NuCards, NuConsole and NuNav carry `vite.config.ts`; NuCards uses plain scoped
+CSS, while NuConsole and NuNav also carry `tailwind.config.ts`. NuFrame is plain
+CSS built with PostCSS and has no Vite config or client entry.
 
 ### Commands
 - **`npm run build`** (in `packages/nuframe`): writes `dist/theme.css` and the

@@ -133,9 +133,10 @@ Treat a change to any of these as requiring a test or an explicit verifier:
 
 ## Workspace shell
 
-Root `package.json` is the private `@nupanel/workspace` shell. It owns the shared
-shared PostCSS setup, the release scripts and the three root dev dependencies; it is not packaged by `npm run package:all`. Use
-`packages/nuframe` as the authoritative NuFrame 2.0 package.
+Root `package.json` is the private `@nupanel/workspace` shell. It owns the
+shared PostCSS setup, the release scripts and the three root dev dependencies;
+it is not packaged by `npm run package:all`. Use `packages/nuframe` as the
+authoritative NuFrame 2.0 package.
 `scripts/verify-workspaces.js` enforces the shell name, private flag, scripts and
 exact dependency set.
 

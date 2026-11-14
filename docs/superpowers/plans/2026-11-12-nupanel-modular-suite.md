@@ -10,9 +10,9 @@
 
 **Goal:** Transform the monolithic NuFrame repository into the NuPanel modular monorepo containing one optional CSS-only theme (`NuFrame`) and three independent, toggleable client extensions (`NuCards`, `NuConsole`, `NuNav`), each building to its own isolated `.pteroext` archive with root-level automated build and release scripts.
 
-**Architecture:** A lightweight npm workspaces monorepo (`packages/*`) with shared TypeScript typing for `@pterodactyl/sdk`. NuFrame is a `type: "theme"` package whose PostCSS build emits `dist/theme.css`; the three client extensions maintain scoped Tailwind configurations (`ncd-`, `nc-`, `nn-`), manifests (`extension.json`), Vite library builds and packaging scripts. Everything is decoupled from panel core PHP files.
+**Architecture:** A lightweight npm workspaces monorepo (`packages/*`) with shared TypeScript typing for `@pterodactyl/sdk`. NuFrame is a `type: "theme"` package whose PostCSS build emits `dist/theme.css`; the three client extensions keep scoped CSS prefixes (`ncd-`, `nc-`, `nn-`), manifests (`extension.json`), Vite library builds and packaging scripts. NuCards is plain scoped CSS; NuConsole and NuNav use Tailwind. Everything is decoupled from panel core PHP files.
 
-**Tech Stack:** React 19, TypeScript 5.8, Tailwind CSS, Vite 6, `@pterodactyl/sdk` and Lucide React icons for the client extensions; plain CSS + PostCSS for NuFrame.
+**Tech Stack:** React 19, TypeScript 5.8, Tailwind CSS (NuConsole and NuNav), Vite 6, `@pterodactyl/sdk` and Lucide React icons for the client extensions; plain CSS + PostCSS for NuFrame.
 
 **Spec:** [docs/superpowers/specs/2026-11-12-nupanel-suite-design.md](file:///Users/bkmac/Documents/github/nuframe/docs/superpowers/specs/2026-11-12-nupanel-suite-design.md)
 
@@ -94,7 +94,7 @@ Set package name `@nupanel/nuframe`, ID `nuframe`, version `2.0.0`, author `Mich
 
 - [ ] **Step 2: Implement the global token layer in `packages/nuframe/src/theme.css`**
 
-Define one unlayered `.dark` block mapping host surfaces, text, brand, status, charts, sidebar, terminal, editor, selection, scrollbars and `--theme-color` to NuFrame tokens. Keep five tone blocks that set only raw values, five backdrop rules under `[data-nf-bg] .ncd-card::before`, both density blocks, and the `nf-*` helpers. No `!important`, no `@layer`, no host component-class selectors.
+Define one unlayered `.dark` block mapping host surfaces, text, brand, status, charts, sidebar, terminal, editor, selection, scrollbars and `--theme-color` to NuFrame tokens. Keep five tone blocks that set the raw values and `--theme-color`, five backdrop rules under `[data-nf-bg] .ncd-card::before`, both density blocks, and the `nf-*` helpers. No `!important`, no `@layer`, no host component-class selectors.
 
 - [ ] **Step 3: Setup the plain-CSS build and verifier**
 
@@ -120,7 +120,6 @@ git commit -m "feat(nuframe): add CSS-only global theme"
 - Create: `packages/nucards/extension.json`
 - Create: `packages/nucards/package.json`
 - Create: `packages/nucards/vite.config.ts`
-- Create: `packages/nucards/tailwind.config.ts`
 - Create: `packages/nucards/src/client/index.tsx`
 - Create: `packages/nucards/src/client/ServerCard.tsx`
 - Create: `packages/nucards/src/client/eggPresets.ts`
@@ -147,7 +146,7 @@ Export `parseServerBanner(description?: string): string | null` and `resolveEggP
 
 - [ ] **Step 4: Implement `ServerCard.tsx` with glowing status pills and resource metrics**
 
-Build `ServerCard` component with scoped Tailwind (`ncd-` prefix). Include subtle background banner image with dark gradient overlay, responsive memory/cpu progress bars, IP/port badge, and glowing status indicator.
+Build `ServerCard` component with plain scoped CSS (`ncd-` prefix). Include subtle background banner image with dark gradient overlay, responsive memory/cpu progress bars, IP/port badge, and glowing status indicator.
 
 - [ ] **Step 5: Run tests and verify build**
 
