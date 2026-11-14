@@ -1,5 +1,5 @@
 {
-  "$schema": "https://pterodactyl.io/schema/extension.json",
+  "$schema": "https://raw.githubusercontent.com/pterodactyl/panel/v2.0.0-beta.2/packages/sdk/manifest.schema.json",
   "id": "nuframe",
   "type": "theme",
   "name": "NuFrame",
