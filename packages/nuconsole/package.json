@@ -1,7 +1,7 @@
 {
   "name": "@nupanel/nuconsole",
-  "version": "1.0.0",
-  "description": "Terminal ergonomics, category filtering, quick commands, and search overlay for Pterodactyl 2.0",
+  "version": "2.1.0",
+  "description": "Live console log inspector with severity-colored output for Pterodactyl 2.0",
   "type": "module",
   "author": "bkmcoding",
   "license": "MIT",
@@ -9,10 +9,11 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "package": "npm run build && cp dist/client.css dist/nuconsole.css && zip -r nuconsole.pteroext extension.json dist README.md package.json -x \"*.DS_Store*\""
+    "test": "vitest run",
+    "package": "npm run build && cp dist/client.css dist/nuconsole.css && rm -f nuconsole.pteroext && zip -r nuconsole.pteroext extension.json dist README.md package.json server -x \"*.DS_Store*\""
   },
   "peerDependencies": {
-    "@pterodactyl/sdk": ">=1.0.0",
+    "@pterodactyl/sdk": ">=2.0.0-beta.6 <3.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
   },
