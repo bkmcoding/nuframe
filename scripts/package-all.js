@@ -12,7 +12,7 @@ const releaseDir = path.join(rootDir, 'release');
 // Ensure release directory exists
 fs.mkdirSync(releaseDir, { recursive: true });
 
-console.log('Packaging all workspace extensions into release/...');
+console.log('Packaging all workspace packages (theme and extensions) into release/...');
 
 if (!fs.existsSync(packagesDir)) {
   console.log('No packages directory found.');
@@ -50,4 +50,4 @@ for (const pkgName of packageDirs) {
   }
 }
 
-console.log(`\nPackaged ${packagedCount} extension archive(s) into release/`);
+console.log(`\nPackaged ${packagedCount} package archive(s) into release/`);

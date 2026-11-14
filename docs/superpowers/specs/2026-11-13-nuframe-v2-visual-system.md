@@ -205,10 +205,10 @@ separately and communicate through the DOM only:
 - NuFrame's `theme.settings` write `data-nf-tone`, `data-nf-bg` and
   `data-nf-density` on `<html>` before first paint; the theme stylesheet defines
   the `--nf-*` tokens.
-- NuCards reads those attributes, falling back to `rosy` / `wash` when NuFrame is
-  not active. The theme's `[data-nf-bg] .ncd-card::before` rules override
-  per-egg `ncd-bg-*` presets while NuFrame is active; standalone NuCards keeps
-  those presets.
+- NuCards reads `data-nf-tone`, falling back to `rosy` when NuFrame is not
+  active. The theme's `[data-nf-bg] .ncd-card::before` rules override per-egg
+  `ncd-bg-*` presets while NuFrame is active; standalone NuCards keeps those
+  presets.
 - Every token NuCards consumes is read as `var(--nf-x, <standalone fallback>)`
   so running with the classic theme degrades rather than breaks.
 
@@ -240,8 +240,6 @@ settings itself. The complete option lists live in
 ```jsonc
 {
   "tone": "rosy",              // rosy | ebony | taupe | indigo | lavender
-  "background": "wash",        // wash | grid | weave | glow | none
-  "density": "comfortable",    // comfortable | compact
   "artSource": ["preset", "steam", "modrinth"],   // any subset; default ["preset"]
   "art": { "<uuid>": "https://…" },
   "artByEgg": { "rust": "https://…", "minecraft": "https://…" },

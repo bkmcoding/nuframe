@@ -3,7 +3,7 @@
    Spec: docs/superpowers/specs/2026-11-13-nuframe-v2-visual-system.md
 
    Every token is read with a standalone fallback, so the card
-   still renders correctly when NuFrame is disabled.
+   still renders correctly when the NuFrame theme is not active.
    ============================================================ */
 
 :root {

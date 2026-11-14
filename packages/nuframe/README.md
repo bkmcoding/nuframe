@@ -4,8 +4,8 @@
 
 NuFrame is a CSS-only Pterodactyl **theme**. It recolours the dashboard, server
 pages, admin area and sign-in screens by remapping the panel's own design tokens.
-It also defines the `--nf-*` tokens and declares the `data-nf-*` settings that
-NuCards consumes, so the two packages stay usable independently.
+It also defines the `--nf-*` tokens and declares the `data-nf-*` settings used
+by NuCards' documented card hook, so the two packages stay usable independently.
 
 NuFrame must be **enabled and activated** as a theme. Enabling it alone does not
 change the panel.
@@ -25,11 +25,11 @@ change the panel.
 - **Server-rendered settings**: the panel writes `data-nf-tone`, `data-nf-bg` and
   `data-nf-density` onto `<html>` before the page renders. No client bundle, no
   provider and no first-paint flash.
-- **NuCards contract**: NuCards reads the tone/background attributes and uses the
-  `--nf-space-card` / `--nf-*` tokens. While NuFrame is active, its backdrop
-  setting overrides NuCards' per-egg `ncd-bg-*` backgrounds; NuCards still works
-  with the classic theme, keeping those per-egg backgrounds and its own
-  fallbacks.
+- **NuCards contract**: NuCards reads `data-nf-tone` and uses the
+  `--nf-space-card` / `--nf-*` tokens. NuFrame's `data-nf-bg` setting drives the
+  card backdrop through the documented `.ncd-card` hook, overriding NuCards'
+  per-egg `ncd-bg-*` backgrounds; with the classic theme, NuCards keeps those
+  per-egg backgrounds and its own fallbacks.
 - **Dark only**: NuFrame offers the panel's dark scheme; it does not change the
   light scaffold.
 

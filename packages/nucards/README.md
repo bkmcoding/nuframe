@@ -15,7 +15,7 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Telemetry at a glance**: status chip (running, starting, stopping, offline, loading or the exact unavailable reason), players online, and CPU / memory / disk with a single meter under memory.
 - **Responsive grid**: cards use an intrinsic 320px minimum, so a wide dashboard shows several per row and a phone shows one; hover is a gentle lift with a border highlight and reduced-motion support.
 - **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
-- **Standalone fallbacks**: fully operational whether installed independently or alongside `NuFrame`.
+- **Standalone fallbacks**: fully operational whether installed independently or alongside the active `NuFrame` theme.
 - **Admin artwork page**: **Admin → NuCards** searches Modrinth and attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs.
 
 ---
@@ -194,11 +194,9 @@ These live in the same config and are usually set once, panel-wide:
 | Key | Values | Default |
 |---|---|---|
 | `tone` | `rosy`, `ebony`, `taupe`, `indigo`, `lavender` | `rosy` |
-| `background` | `wash`, `grid`, `weave`, `glow`, `none` | `wash` |
-| `density` | `comfortable`, `compact` | `comfortable` |
 | `showAddress` | `true` / `false` | `false` |
 
-`tone` and `background` are normally set through NuFrame; NuCards reads them from the `<html>` attributes NuFrame writes, and still works with its own defaults when NuFrame is not installed.
+`tone` is a NuCards fallback: the active NuFrame theme's `data-nf-tone` wins, and NuCards uses its own config value when the theme is inactive. Card backdrop and density are NuFrame-only settings; the panel writes `data-nf-bg` and `data-nf-density` onto `<html>` before first paint, the theme stylesheet applies the backdrop to `.ncd-card`, and NuCards consumes the density-derived `--nf-space-card` and spacing tokens. NuCards does not define duplicate background or density settings. While NuFrame is active, its backdrop setting overrides the per-egg `ncd-bg-*` presets; with the classic theme, those per-egg backgrounds remain in effect.
 
 ---
 

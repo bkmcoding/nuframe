@@ -42,19 +42,6 @@ class NuCardsProvider extends ExtensionProvider
                 ->frontend()
                 ->frontendType('string'),
 
-            ExtensionSettingDefinition::make('background', 'background', 'wash', ['nullable', 'in:wash,grid,weave,glow,none'])
-                ->label('Card background')
-                ->help('Procedural preset drawn under the card content.')
-                ->field('select', [
-                    ['value' => 'wash', 'label' => 'Wash'],
-                    ['value' => 'grid', 'label' => 'Grid'],
-                    ['value' => 'weave', 'label' => 'Weave'],
-                    ['value' => 'glow', 'label' => 'Glow'],
-                    ['value' => 'none', 'label' => 'None'],
-                ])
-                ->frontend()
-                ->frontendType('string'),
-
             ExtensionSettingDefinition::make('artSource', 'artSource', ['preset'], ['nullable', 'array'])
                 ->label('Artwork sources')
                 ->help('Preset motifs are local and always available. Steam and Modrinth make third-party requests from the viewer\'s browser.')
