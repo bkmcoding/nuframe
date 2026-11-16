@@ -1,0 +1,11 @@
+node_modules/
+dist/
+coverage/
+__pycache__/
+*.pyc
+vendor/
+*.pteroext
+deploy/gateway/gateway.env
+deploy/gateway/cloudflare/cloudflare.env
+deploy/gateway/cloudflared/*.json
+deploy/gateway/caddy/caddy

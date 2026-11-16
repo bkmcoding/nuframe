@@ -9,7 +9,7 @@
 The NuPanel suite is built on Pterodactyl 2.0's native extension and theme engine, with no core modifications:
 
 - **Native Pterodactyl 2.0**: NuFrame is a CSS-only `type: "theme"` package; NuCards, NuConsole and NuNav are independent client extensions.
-- **Zero Core Modifications**: No core file changes, vendor overrides or database migrations. Install, enable, disable or remove packages without touching the panel checkout.
+- **Zero Core Modifications**: No core file changes, vendor overrides or suite-package database migrations. The standalone NuLaunchpad extension owns its extension table through its own migration. Install, enable, disable or remove packages without touching the panel checkout.
 - **Decoupled Cherry-Pick Modularity**: Each package is a separate workspace and `.pteroext` archive. NuFrame can be activated as the panel theme; the companion extensions can be enabled independently.
 - **Design Token Hierarchy with Standalone Fallbacks**: NuFrame maps the panel's host tokens globally and exposes the `--nf-*` contract. NuCards, NuConsole and NuNav keep local fallbacks and work with the classic theme.
 - **Shared workspace tooling**: The private `@nupanel/workspace` root owns the shared PostCSS setup and release scripts. Package manifests keep only package-local build dependencies.
@@ -25,8 +25,15 @@ The NuPanel suite is built on Pterodactyl 2.0's native extension and theme engin
 | **[NuCards](packages/nucards)** | `nucards` | Component replacement (`dashboard.serverCard`) | `ncd-` | Yes | Responsive server cards, egg artwork, banner tags, telemetry, standalone fallbacks. |
 | **[NuConsole](packages/nuconsole)** | `nuconsole` | View layer (`server.terminal`) | `nc-` | Yes | Inline severity-colored live logs, filters, search, configurable follow/timestamps/density, and copyable reports. |
 | **[NuNav](packages/nunav)** | `nunav` | Global nav slot (`nav.items.after`) | `nn-` | Yes | Real `Cmd+K` / `Ctrl+K` switcher and sub-route retention. |
+| **[NuLaunchpad](extensions/nulaunchpad)** | `nulaunchpad` | Standalone account screen + admin catalog | `nlp` | Yes | Home-lab links, HTTP health, permission-aware server power controls. |
 
 NuFrame must be **enabled and activated** as a theme. Enabling it alone does not change the panel.
+
+NuLaunchpad is distributed from this repository but is **not** a NuPanel suite
+package: it has a PHP provider and an extension-owned migration, so it lives in
+`extensions/` rather than the client/theme-only `packages/*` workspace. It has
+its own lockfile and toolchain and is deliberately excluded from the root
+`build:all`, `package:all`, and `verify-all-packages.js` commands.
 
 ---
 
@@ -76,13 +83,19 @@ nuframe/
 │   ├── nuconsole/              # Console log observability (@nupanel/nuconsole)
 │   ├── nunav/                  # Spotlight switcher (@nupanel/nunav)
 │   └── shared/                 # Ambient TypeScript SDK types
+├── extensions/
+│   └── nulaunchpad/            # Standalone PHP + client launchpad extension
 ├── scripts/
-│   ├── package-all.js          # Builds and collects .pteroext archives
+│   ├── package-all.js          # Builds and collects suite .pteroext archives
 │   ├── verify-workspaces.js    # Workspace and naming checks
 │   └── verify-all-packages.js  # Manifest, build and archive checks
 ├── release/                    # Generated distribution archives
 └── README.md
 ```
+
+`extensions/nulaunchpad` is intentionally outside `packages/*` and the root
+workspace. It has its own `package-lock.json`, Tailwind 4 Vite setup and PHP
+tests; see its [README](extensions/nulaunchpad/README.md) for commands.
 
 ---
 
@@ -121,6 +134,12 @@ npm run typecheck
 npm run test
 npm run build          # writes dist/client.js
 npm run package
+
+# Standalone extension
+cd extensions/nulaunchpad
+npm install
+npm run check          # typecheck, tests, build
+npm run package        # writes nulaunchpad.pteroext
 ```
 
 ---
@@ -128,7 +147,7 @@ npm run package
 ## Installation on Pterodactyl 2.0
 
 Archives live in `release/`: `nuframe.pteroext`, `nucards.pteroext`,
-`nuconsole.pteroext` and `nunav.pteroext`.
+`nuconsole.pteroext`, `nunav.pteroext` and `nulaunchpad.pteroext`.
 
 ### Method 1: Admin web interface
 
@@ -149,6 +168,9 @@ php artisan p:theme:activate nuframe
 php artisan p:extension:install /path/to/release/nucards.pteroext --enable
 php artisan p:extension:install /path/to/release/nuconsole.pteroext --enable
 php artisan p:extension:install /path/to/release/nunav.pteroext --enable
+
+# Standalone extension
+php artisan p:extension:install /path/to/release/nulaunchpad.pteroext --enable
 ```
 
 To return the panel to classic, run `php artisan p:theme:activate classic` or
@@ -170,9 +192,13 @@ The extension dev watcher does not run NuFrame's PostCSS build. Rerun
 ## Verification
 
 ```bash
-npm test                            # unit tests across the workspace
+npm test                            # unit tests across the suite workspace
 node scripts/verify-workspaces.js   # workspace shell and naming
-node scripts/verify-all-packages.js # manifests, built output and release archives
+node scripts/verify-all-packages.js # suite manifests, built output and release archives
+
+# Standalone extension (not covered by the suite commands above)
+cd extensions/nulaunchpad
+npm run check
 ```
 
 NuFrame's own verifier runs as part of `npm run package` and checks the manifest

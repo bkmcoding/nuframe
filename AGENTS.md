@@ -23,9 +23,20 @@ companion extension works with the classic theme.
 | `packages/nunav` | `nunav` | extension | `nn-` | `nav.items.after` switcher; sub-route retention |
 | `packages/shared` | — | ambient types | — | `@pterodactyl/sdk` declarations only (no build output) |
 
+### Standalone extension: NuLaunchpad
+
+`extensions/nulaunchpad` is a standalone Pterodactyl extension, not a NuPanel
+suite package. It ships a PHP provider and owns the
+`ext_nulaunchpad_services` table through its own migration, which the suite's
+client/theme-only `packages/*` workspace cannot accommodate. It has its own
+`package.json`, `package-lock.json`, Tailwind 4 Vite setup and PHP tests;
+the root workspace does not include it, and `build:all`, `package:all` and
+`verify-all-packages.js` deliberately skip it. Build and verify it from its own
+directory with the commands in its README.
+
 ## Non-negotiable constraints
 
-1. **Zero core modifications.** No edits to Pterodactyl core PHP, no vendor overrides, no database migrations, no Wings/daemon changes. Everything uses the panel's extension/theme APIs and `extension.json`.
+1. **Zero core modifications.** No edits to Pterodactyl core PHP, no vendor overrides, no Wings/daemon changes. Suite packages (`packages/nuframe`, `packages/nucards`, `packages/nuconsole`, `packages/nunav`) do not add database migrations. The standalone NuLaunchpad extension owns its extension table through its own migration, installed by the Panel's extension engine; that is outside the suite and must never become a core edit. Everything uses the panel's extension/theme APIs and `extension.json`.
 2. **Scoped CSS for extensions; tokens for the theme.** `nucards`, `nuconsole` and `nunav` must never emit an unprefixed global selector or restyle host panel classes. `packages/nuframe` is the deliberate exception: its theme stylesheet may override host design tokens under `.dark`, but must keep those rules in `src/theme.css`, must not use `!important` or `@layer`, and must not target host component classes. The one component hook is NuCards' documented `.ncd-card` layer, used only to make the theme's card-backdrop setting override its per-egg backgrounds.
 3. **Externalize host singletons.** Every JavaScript package's Vite config keeps `react`, `react-dom`, `react/jsx-runtime`, `@pterodactyl/sdk` and `@tanstack/react-query` in `rollupOptions.external`. NuFrame is CSS-only and has no client bundle.
 4. **Standalone fallbacks.** `nucards`, `nuconsole` and `nunav` must render correctly with NuFrame inactive — always write `var(--nf-token, <fallback>)`, never a bare `var(--nf-token)`.
@@ -57,11 +68,18 @@ npm run package        # build + verify + nuframe.pteroext
 npm run typecheck
 npm run build          # writes dist/client.js
 npm run package
+
+# Standalone extension
+cd extensions/nulaunchpad
+npm install
+npm run check          # typecheck, tests, build
+npm run package        # writes nulaunchpad.pteroext
 ```
 
-A `.pteroext` archive contains only `extension.json`, `dist/`, `README.md` and
-`package.json` (plus `server/` and `routes/` for NuCards). Never `node_modules`,
-tests, `.DS_Store` or source maps.
+A suite `.pteroext` archive contains only `extension.json`, `dist/`, `README.md`
+and `package.json` (plus `server/` and `routes/` for NuCards). Never
+`node_modules`, tests, `.DS_Store` or source maps. The standalone NuLaunchpad
+archive additionally carries its PHP provider, routes, migration and PHP source.
 
 ## Package anatomy
 
@@ -105,9 +123,12 @@ pure modules (`bannerParser.ts`, `logEngine.ts`, `logStream.ts`,
 `routeUtils.ts`, `eggPresets.ts`) with Vitest coverage. `nucards`, `nuconsole` and `nunav` carry `vitest`; extend those
 tests when changing their logic.
 
-The root `postcss.config.js` is the only PostCSS configuration. Vite resolves it
-upward for every package build; do not add package-local copies. NuCards is plain
-CSS and has no Tailwind config or Tailwind dependency.
+The root `postcss.config.js` is the only PostCSS configuration for suite
+packages. Vite resolves it upward for every `packages/*` build; do not add
+package-local copies there. NuCards is plain CSS and has no Tailwind config or
+Tailwind dependency. The standalone NuLaunchpad package uses Tailwind 4's Vite
+plugin and disables inherited PostCSS processing because the root workspace uses
+Tailwind 3.
 
 Ambient SDK types live in one place: `packages/shared/pterodactyl-sdk.d.ts`. Add
 missing SDK surface there, not by casting in component code.
@@ -149,4 +170,5 @@ exact dependency set.
 - [ ] `npm run package:all` produces the expected `.pteroext` files in `release/`
 - [ ] `node scripts/verify-all-packages.js` passes, including the theme archive check
 - [ ] Standalone check: a companion package still renders with NuFrame inactive
+- [ ] NuLaunchpad: `npm run check` in `extensions/nulaunchpad` passes; PHP lint/policy/controller tests pass when the PHP backend changes
 - [ ] Author identity intact; no `.superpowers/`, `.freebuff/`, `node_modules/` or `dist/` noise committed
