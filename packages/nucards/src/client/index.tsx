@@ -15,12 +15,21 @@ export default definePterodactylExtension({
     setNuCardsConfig(context?.config);
 
     // Current Panels expose views.override; older betas expose
-    // components.replace. Both are declared in extension.json.
+    // components.replace. The latter is not part of the current SDK type, so
+    // keep the compatibility probe local to this extension.
+    const legacyComponents = (
+      context as unknown as {
+        components?: {
+          replace?: (name: string, implementation: unknown) => void;
+        };
+      }
+    ).components;
+
     if (context?.views && typeof context.views.override === 'function') {
       context.views.override('dashboard.serverCard', ServerCard);
       context.views.override('dashboard.serverList', ServerList);
-    } else if (context?.components && typeof context.components.replace === 'function') {
-      context.components.replace('dashboard.serverCard', {
+    } else if (legacyComponents && typeof legacyComponents.replace === 'function') {
+      legacyComponents.replace('dashboard.serverCard', {
         load: () => Promise.resolve({ default: ServerCard }),
       });
     } else {

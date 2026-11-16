@@ -1,5 +1,5 @@
 import { http, httpErrorToHuman } from '@pterodactyl/sdk';
-import type { Server } from '@pterodactyl/sdk';
+import type { SdkServer as Server } from '@pterodactyl/sdk';
 
 export function serverUuid(server: Server): string | null {
   const uuid = server.attributes.uuid;
