@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Server } from '@pterodactyl/sdk';
+import type { SdkServer as Server } from '@pterodactyl/sdk';
 import {
   classifyLine,
   countLogCategories,
