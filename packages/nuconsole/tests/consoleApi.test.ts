@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Server } from '@pterodactyl/sdk';
+import type { SdkServer as Server } from '@pterodactyl/sdk';
 
 vi.mock('@pterodactyl/sdk', () => ({
   http: { get: vi.fn(), post: vi.fn() },
@@ -18,6 +18,7 @@ import {
 } from '../src/client/consoleApi';
 
 const server: Server = {
+  object: 'server',
   attributes: {
     uuid: '11111111-1111-4111-8111-111111111111',
     identifier: 'atlas001',
@@ -28,8 +29,10 @@ const server: Server = {
 describe('consoleApi', () => {
   it('uses the encoded UUID for the log path', () => {
     const uuid = 'a/b c';
-    expect(serverUuid({ attributes: { ...server.attributes, uuid } })).toBe(uuid);
-    expect(serverUuid({ attributes: { ...server.attributes, uuid: '' } })).toBeNull();
+    expect(serverUuid({ object: 'server', attributes: { ...server.attributes, uuid } })).toBe(uuid);
+    expect(
+      serverUuid({ object: 'server', attributes: { ...server.attributes, uuid: '' } })
+    ).toBeNull();
     expect(logsPath(uuid)).toBe('/api/client/servers/a%2Fb%20c/logs');
   });
 

@@ -1,7 +1,7 @@
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Server } from '@pterodactyl/sdk';
+import type { SdkServer as Server } from '@pterodactyl/sdk';
 
 vi.mock('@pterodactyl/sdk', () => ({
   http: { get: vi.fn(), post: vi.fn() },
@@ -32,6 +32,7 @@ import ConsoleLogSection from '../src/client/ConsoleLogSection';
 import { setNuConsoleConfig } from '../src/client/settings';
 
 const server: Server = {
+  object: 'server',
   attributes: {
     uuid: '11111111-1111-4111-8111-111111111111',
     identifier: 'atlas001',

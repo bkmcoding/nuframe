@@ -3,7 +3,7 @@ import {
   SocketEvent,
   useServerWebsocketEvent,
 } from '@pterodactyl/sdk';
-import type { Server } from '@pterodactyl/sdk';
+import type { SdkServer as Server } from '@pterodactyl/sdk';
 import { fetchRecentLogs, logError, serverUuid } from './consoleApi';
 import {
   LOG_BUFFER_LIMIT,
