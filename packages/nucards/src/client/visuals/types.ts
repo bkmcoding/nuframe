@@ -31,6 +31,16 @@ export interface VisualIcon {
   source: 'modpack' | 'manifest';
 }
 
+export type VisualModpackSource = 'config' | 'tag' | 'manifest' | 'catalogue';
+
+/** The pack identity the server resolved, so every card agrees with it. */
+export interface VisualModpack {
+  provider: 'modrinth' | 'curseforge';
+  id: string | null;
+  slug: string | null;
+  source: VisualModpackSource;
+}
+
 export interface PluginIcon {
   projectId: string;
   iconUrl: string;
@@ -45,6 +55,7 @@ export interface ServerVisual {
     candidates: VisualCandidate[];
   };
   icon: VisualIcon | null;
+  modpack?: VisualModpack | null;
   pluginIcons: PluginIcon[];
   capabilities: {
     plugins: boolean;
@@ -158,6 +169,30 @@ function parseIcon(value: unknown): ServerVisual['icon'] | null {
   return { url: value.url, source: value.source };
 }
 
+function parseModpack(value: unknown): VisualModpack | null {
+  if (!isRecord(value)) return null;
+  if (value.provider !== 'modrinth' && value.provider !== 'curseforge') return null;
+  if (value.source !== 'config' && value.source !== 'tag' && value.source !== 'manifest' && value.source !== 'catalogue') {
+    return null;
+  }
+
+  const id = typeof value.id === 'string' ? value.id.trim() : null;
+  const slug = typeof value.slug === 'string' ? value.slug.trim() : null;
+  if (!id && !slug) return null;
+  if (id) {
+    const valid = value.provider === 'curseforge' ? /^\d{1,10}$/.test(id) : /^[A-Za-z0-9]{8}$/.test(id);
+    if (!valid) return null;
+  }
+  if (slug && !/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(slug)) return null;
+
+  return {
+    provider: value.provider,
+    id,
+    slug,
+    source: value.source,
+  };
+}
+
 function parsePluginIcons(value: unknown): PluginIcon[] | null {
   if (!Array.isArray(value) || value.length > 8) return null;
 
@@ -189,6 +224,12 @@ function parseServerVisual(value: unknown): ServerVisual | null {
   const pluginIcons = parsePluginIcons(value.pluginIcons ?? []);
   if (!identity || !background || pluginIcons === null) return null;
 
+  let modpack: VisualModpack | null = null;
+  if (value.modpack !== undefined && value.modpack !== null) {
+    modpack = parseModpack(value.modpack);
+    if (modpack === null) return null;
+  }
+
   const capabilities = isRecord(value.capabilities) ? value.capabilities : null;
   if (!capabilities || typeof capabilities.plugins !== 'boolean') return null;
 
@@ -197,6 +238,7 @@ function parseServerVisual(value: unknown): ServerVisual | null {
     identity,
     background,
     icon,
+    modpack,
     pluginIcons,
     capabilities: { plugins: capabilities.plugins },
   };

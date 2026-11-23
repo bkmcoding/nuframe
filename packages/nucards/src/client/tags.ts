@@ -103,9 +103,10 @@ export function parseModpackTag(description?: string): string | null {
   if (!description || typeof description !== 'string') return null;
   const match = description.match(MODPACK_TAG);
   if (!match) return null;
-  const slug = match[1].trim();
-  // Modrinth slugs and ids are both safe character sets.
-  return /^[a-z0-9][a-z0-9_-]{1,63}$/i.test(slug) ? slug : null;
+  const value = match[1].trim();
+  // Modrinth slugs/ids and CurseForge slugs/ids share this safe set. A
+  // `curseforge:` prefix selects the other catalogue explicitly.
+  return /^(curseforge:)?[a-z0-9][a-z0-9_-]{1,63}$/i.test(value) ? value : null;
 }
 
 /** Remove every known tag so the description can be rendered as prose. */

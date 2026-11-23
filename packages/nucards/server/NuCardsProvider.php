@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace NuCards;
 
 use NuCards\Console\WarmVisualsCommand;
+use NuCards\Visuals\CurseForgeManifestReader;
 use NuCards\Visuals\PluginManifestReader;
 use Pterodactyl\Events\Server\OperationCompleted;
 use Pterodactyl\Extensions\ExtensionProvider;
@@ -31,6 +32,7 @@ class NuCardsProvider extends ExtensionProvider
 
             if (in_array($event->operation, ['install', 'reinstall', 'delete'], true)) {
                 PluginManifestReader::forget($event->serverUuid);
+                CurseForgeManifestReader::forget($event->serverUuid);
             }
         });
     }
@@ -56,18 +58,19 @@ class NuCardsProvider extends ExtensionProvider
 
             ExtensionSettingDefinition::make('artSource', 'artSource', ['preset'], ['nullable', 'array'])
                 ->label('Artwork sources')
-                ->help('Preset motifs are local and always available. Steam and Modrinth make third-party requests from the viewer\'s browser.')
+                ->help('Preset motifs are local and always available. Steam, Modrinth and CurseForge make third-party requests from the viewer\'s browser.')
                 ->field('multiselect', [
                     ['value' => 'preset', 'label' => 'Procedural motifs'],
                     ['value' => 'steam', 'label' => 'Steam key art'],
                     ['value' => 'modrinth', 'label' => 'Modrinth modpack art'],
+                    ['value' => 'curseforge', 'label' => 'CurseForge modpack art (manifest-first)'],
                 ])
                 ->frontend()
                 ->frontendType('array'),
 
             ExtensionSettingDefinition::make('detectByName', 'detectByName', false, ['nullable', 'boolean'])
                 ->label('Detect packs from server names')
-                ->help('Off by default. After explicit and egg detection fail, searches Modrinth for the server name and accepts only one strong match. Short single-word names are rejected.')
+                ->help('Off by default. After explicit and egg detection fail, searches the enabled modpack catalogues for the server name and accepts only one strong match. Short single-word names are rejected.')
                 ->field('toggle')
                 ->frontend()
                 ->frontendType('boolean'),
@@ -75,6 +78,7 @@ class NuCardsProvider extends ExtensionProvider
             $this->jsonMap('art', 'Custom backgrounds', 'Server UUID => https image URL. The NuCards admin page edits this map.'),
             $this->jsonMap('artByEgg', 'Backgrounds by game', 'Game key => https image URL, used when a server has no URL of its own.'),
             $this->jsonMap('modpack', 'Modrinth modpacks', 'Server UUID => Modrinth slug or 8-character project id. The NuCards admin page edits this map.'),
+            $this->jsonMap('curseforge', 'CurseForge modpacks', 'Server UUID => CurseForge slug or numeric project id. The NuCards admin page edits this map. Explicit values win over manifest detection.'),
             $this->jsonMap('playersHosts', 'Player count hosts', 'Server UUID => host:port for the external player count lookup.'),
 
             ExtensionSettingDefinition::make('playersProvider', 'playersProvider', 'none', ['nullable', 'in:none,mcsrvstat'])

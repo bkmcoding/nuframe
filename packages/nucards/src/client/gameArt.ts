@@ -11,9 +11,9 @@
  *   3. a seeded per-server cover generated locally (data URI, cannot fail)
  */
 
-export type ArtSource = 'preset' | 'steam' | 'modrinth';
+export type ArtSource = 'preset' | 'steam' | 'modrinth' | 'curseforge';
 
-export const ART_SOURCES: readonly ArtSource[] = ['preset', 'steam', 'modrinth'];
+export const ART_SOURCES: readonly ArtSource[] = ['preset', 'steam', 'modrinth', 'curseforge'];
 
 /**
  * Egg, image, tag and startup text → stable game key. Order matters: first

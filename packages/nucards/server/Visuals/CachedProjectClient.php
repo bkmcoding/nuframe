@@ -1,0 +1,132 @@
+<?php
+
+declare(strict_types=1);
+
+namespace NuCards\Visuals;
+
+use Illuminate\Support\Facades\Cache;
+use Throwable;
+
+/**
+ * Cache-first project metadata shared by the catalogue clients.
+ *
+ * The dashboard only reads cache entries. Subclasses perform network work
+ * exclusively from the warm command, so a slow or broken third party can never
+ * block a page request.
+ */
+abstract class CachedProjectClient
+{
+    protected const USER_AGENT = 'NuCards/1.1 (+https://github.com/bkmcoding/nuframe)';
+    protected const PROJECT_TTL_MINUTES = 24 * 60;
+    protected const FAILURE_TTL_MINUTES = 12;
+
+    /**
+     * @param  array{id: string|null, slug: string|null}  $target
+     * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
+     */
+    public function cachedProject(array $target): ?array
+    {
+        foreach ($this->keys($target) as $key) {
+            $cached = Cache::get($this->projectCacheKey($key));
+            if (is_array($cached)) {
+                return $cached;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * @param  array{id: string|null, slug: string|null}  $target
+     * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
+     */
+    public function warmProject(array $target): ?array
+    {
+        $cached = $this->cachedProject($target);
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        foreach ($this->keys($target) as $key) {
+            if (Cache::has($this->failureCacheKey($key))) {
+                continue;
+            }
+
+            try {
+                $project = $this->resolveProject($key);
+            } catch (Throwable) {
+                $project = null;
+            }
+
+            if ($project === null) {
+                Cache::put($this->failureCacheKey($key), true, now()->addMinutes(self::FAILURE_TTL_MINUTES));
+                continue;
+            }
+
+            Cache::put(
+                $this->projectCacheKey($key),
+                $project,
+                now()->addMinutes(self::PROJECT_TTL_MINUTES)
+            );
+
+            return $project;
+        }
+
+        return null;
+    }
+
+    /**
+     * True when a recent warm attempt failed for any key in this target.
+     * Admin status uses this to distinguish a third-party outage from a
+     * project that simply has not been warmed yet; it never performs I/O.
+     *
+     * @param  array{id: string|null, slug: string|null}  $target
+     */
+    public function failedRecently(array $target): bool
+    {
+        foreach ($this->keys($target) as $key) {
+            if (Cache::has($this->failureCacheKey($key))) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Resolve one id or slug to normalized metadata, or null.
+     *
+     * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
+     */
+    abstract protected function resolveProject(string $key): ?array;
+
+    /** Cache namespace without the trailing separator, e.g. `nucards:modrinth`. */
+    abstract protected function cachePrefix(): string;
+
+    /**
+     * @param  array{id: string|null, slug: string|null}  $target
+     * @return list<string>
+     */
+    private function keys(array $target): array
+    {
+        $keys = [];
+        foreach ([$target['id'] ?? null, $target['slug'] ?? null] as $value) {
+            $key = is_string($value) ? trim($value) : '';
+            if ($key !== '') {
+                $keys[] = $key;
+            }
+        }
+
+        return array_values(array_unique($keys));
+    }
+
+    protected function projectCacheKey(string $key): string
+    {
+        return $this->cachePrefix().':project:'.mb_strtolower($key);
+    }
+
+    protected function failureCacheKey(string $key): string
+    {
+        return $this->cachePrefix().':miss:'.mb_strtolower($key);
+    }
+}

@@ -11,6 +11,7 @@ namespace NuCards\Visuals;
 final class VisualUrl
 {
     private const MODRINTH_HOSTS = ['cdn.modrinth.com', 'cdn-raw.modrinth.com'];
+    private const CURSEFORGE_HOSTS = ['media.forgecdn.net', 'edge.forgecdn.net'];
 
     public static function https(mixed $value): ?string
     {
@@ -49,5 +50,16 @@ final class VisualUrl
 
         $host = mb_strtolower((string) parse_url($url, PHP_URL_HOST));
         return in_array($host, self::MODRINTH_HOSTS, true) ? $url : null;
+    }
+
+    public static function curseforgeAsset(mixed $value): ?string
+    {
+        $url = self::https($value);
+        if ($url === null) {
+            return null;
+        }
+
+        $host = mb_strtolower((string) parse_url($url, PHP_URL_HOST));
+        return in_array($host, self::CURSEFORGE_HOSTS, true) ? $url : null;
     }
 }

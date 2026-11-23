@@ -4,8 +4,15 @@ import { normalizeCardModel, type CardModel, type ServerInput } from './cardMode
 import { parseServerBanner } from './bannerParser';
 import { formatUptime, resolveHero, type PlayerReading, type ServerState } from './hero';
 import { fetchPlayerCount, type PlayerCount } from './providers/mcsrvstat';
+import { fetchCurseForgeArt } from './curseforge';
+import { selectCardModpack } from './modpackSelection';
 import { fetchModpackArt, type ModpackArt } from './modrinth';
-import { findModpackByEgg, findModpackByName } from './modpackSearch';
+import {
+  findCurseForgeByEgg,
+  findCurseForgeByName,
+  findModpackByEgg,
+  findModpackByName,
+} from './modpackSearch';
 import { useServerVisual } from './visuals/useServerVisual';
 import type { PluginIcon } from './visuals/types';
 import {
@@ -171,25 +178,39 @@ function CardBody({ model }: { model: Model }) {
   /* ---------- modpack art (opt-in, one request per project per day) ---------- */
   const artSources = resolveArtSources();
   const modrinthEnabled = artSources.includes('modrinth');
+  const curseforgeEnabled = artSources.includes('curseforge');
+  const modpackArtEnabled = modrinthEnabled || curseforgeEnabled;
   const detectByName = resolveDetectByName();
-  // Modrinth hosts Minecraft modpacks. The egg path is unchanged, but a server
-  // name is only evidence on a Minecraft (or not-yet-identified) server; a Rust
-  // server briefly named "Prominence" must not inherit a Minecraft tile.
+  // Both providers host Minecraft modpacks. The egg path is unchanged, but a
+  // server name is only evidence on a Minecraft (or not-yet-identified) server;
+  // a Rust server briefly named "Prominence" must not inherit a Minecraft tile.
   const canDetectByName = detectByName && (identity.gameKey === 'minecraft' || identity.gameKey === null);
-  const bundledTarget = modrinthEnabled
-    ? resolveModpackTarget(uuid, eggName, dockerImage, description)
+  const bundledTarget = modpackArtEnabled
+    ? resolveModpackTarget(uuid, eggName, dockerImage, description, [
+        ...(modrinthEnabled ? (['modrinth'] as const) : []),
+        ...(curseforgeEnabled ? (['curseforge'] as const) : []),
+      ])
     : null;
-  // Stable id when the bundled map supplied one, so a renamed slug does not
-  // re-trigger lookups or lose the effect's identity.
-  const bundledKey = bundledTarget ? (bundledTarget.id ?? bundledTarget.slug) : null;
+  // The bridge is authoritative: it can see the server manifest through the
+  // warm command, which the browser cannot. Keep the local catalogue only as
+  // the fallback while the bridge is unknown or unavailable.
+  const bridgeTarget = modpackArtEnabled ? (bridge?.modpack ?? null) : null;
+  const selection = selectCardModpack(bridgeTarget, bundledTarget);
+  const bundledKey = selection.target
+    ? `${selection.target.provider}:${selection.target.id ?? selection.target.slug}:${
+        selection.source ?? 'config'
+      }`
+    : null;
   const [modpackKey, setModpackKey] = useState<string | null>(null);
+  const [modpackProvider, setModpackProvider] = useState<'modrinth' | 'curseforge' | null>(null);
   const [modpackState, setModpackState] = useState<'idle' | 'loading' | 'linked' | 'unlinked'>('idle');
-  const [modpackSource, setModpackSource] = useState<'config' | 'egg' | 'name' | null>(null);
+  const [modpackSource, setModpackSource] = useState<'config' | 'manifest' | 'egg' | 'name' | null>(null);
 
   useEffect(() => {
-    if (!modrinthEnabled) {
+    if (!modpackArtEnabled) {
       setModpack(null);
       setModpackKey(null);
+      setModpackProvider(null);
       setModpackState('idle');
       setModpackSource(null);
       return;
@@ -198,28 +219,40 @@ function CardBody({ model }: { model: Model }) {
     let alive = true;
     setModpack(null);
     setModpackKey(null);
+    setModpackProvider(null);
     setModpackSource(null);
     setModpackState('loading');
 
     void (async () => {
-      // Config/tag/bundled map first. Only an unmatched egg reaches Modrinth
-      // search, and only a confident single result is used. Name detection is
-      // opt-in and runs after the egg search has also failed.
-      let target = bundledTarget;
-      let source: 'config' | 'egg' | 'name' | null = target ? 'config' : null;
+      // A bridge target came from the server's config, tag or manifest. It is
+      // already resolved, so never re-search it in the browser. Without one,
+      // config/tag/bundled map runs first, then the conservative searches.
+      let target = selection.target;
+      let source = selection.source;
 
-      if (!target) {
+      if (!target && modrinthEnabled) {
         target = await findModpackByEgg(eggName);
         if (target) source = 'egg';
       }
+      if (!target && curseforgeEnabled) {
+        target = await findCurseForgeByEgg(eggName);
+        if (target) source = 'egg';
+      }
       if (!target && canDetectByName) {
-        target = await findModpackByName(name);
-        if (target) source = 'name';
+        if (modrinthEnabled) {
+          target = await findModpackByName(name);
+          if (target) source = 'name';
+        }
+        if (!target && curseforgeEnabled) {
+          target = await findCurseForgeByName(name);
+          if (target) source = 'name';
+        }
       }
       if (!alive) return;
 
       const key = target ? (target.id ?? target.slug) : null;
       setModpackKey(key);
+      setModpackProvider(target?.provider ?? null);
       setModpackSource(source);
       if (!target) {
         setModpackState('unlinked');
@@ -228,16 +261,19 @@ function CardBody({ model }: { model: Model }) {
       }
 
       setModpackState('linked');
-      const result = await fetchModpackArt(target);
+      const result =
+        target.provider === 'curseforge'
+          ? await fetchCurseForgeArt(target)
+          : await fetchModpackArt(target);
       if (alive) setModpack(result);
     })();
 
     return () => {
       alive = false;
     };
-    // bundledTarget is derived from these inputs; keying on its identity string
-    // avoids refetching when the config object is re-created.
-  }, [bundledKey, eggName, name, canDetectByName, modrinthEnabled]);
+    // The identity string avoids refetching when the config object or bridge
+    // snapshot is re-created with the same pack.
+  }, [bundledKey, eggName, name, canDetectByName, modrinthEnabled, curseforgeEnabled, modpackArtEnabled]);
 
   /* ---------- player counts (Minecraft only, never when offline) ---------- */
   const playersSettings = resolvePlayersSettings();
@@ -276,7 +312,7 @@ function CardBody({ model }: { model: Model }) {
     identity,
   });
 
-  // Modrinth gallery sits just above the motif: it is real art, but an admin
+  // The modpack gallery sits just above the motif: it is real art, but an admin
   // URL or an owner banner should still win. Bridge candidates lead the local
   // chain; the seeded motif remains the final tier.
   const localCandidates = modpack?.galleryUrl
@@ -355,14 +391,14 @@ function CardBody({ model }: { model: Model }) {
     : undefined;
 
   const packHint =
-    !modrinthEnabled
+    !modpackArtEnabled
       ? undefined
       : modpackState === 'unlinked'
         ? canDetectByName
-          ? 'No Modrinth pack linked. No strong match from the egg or server name.'
-          : 'No Modrinth pack linked. No strong match from the egg name.'
+          ? 'No modpack linked. No strong match from the egg or server name.'
+          : 'No modpack linked. No strong match from the egg name.'
         : modpackState === 'linked' && !modpack
-          ? 'Modrinth pack linked, but its artwork is unavailable.'
+          ? 'Modpack linked, but its artwork is unavailable.'
           : undefined;
 
   return (
@@ -372,6 +408,7 @@ function CardBody({ model }: { model: Model }) {
       data-tone={resolveTone()}
       data-art={art?.tier ?? 'none'}
       data-modpack={modpackKey ?? undefined}
+      data-modpack-provider={modpackProvider ?? undefined}
       data-modpack-state={modpackState}
       data-modpack-source={modpackSource ?? undefined}
       style={tintStyle}

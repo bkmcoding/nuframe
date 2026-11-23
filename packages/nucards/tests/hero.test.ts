@@ -9,6 +9,7 @@ import {
 } from '../src/client/tags';
 import { resolveDetectByName, resolveModpackTarget, resolvePlayerHost, setNuCardsConfig } from '../src/client/theme';
 import { matchModpack } from '../src/client/modpackSlugs';
+import { matchCurseForge } from '../src/client/curseforgeSlugs';
 import { lookupKeys } from '../src/client/modrinth';
 
 const NOW = 1_700_000_000_000;
@@ -202,7 +203,7 @@ describe('matchModpack', () => {
 
   it('returns the stable id alongside the slug', () => {
     const ref = matchModpack('Fabulously Optimized');
-    expect(ref).toEqual({ id: '1KVo5zza', slug: 'fabulously-optimized' });
+    expect(ref).toEqual({ provider: 'modrinth', id: '1KVo5zza', slug: 'fabulously-optimized' });
 
     const cobblemon = matchModpack('Cobblemon');
     expect(cobblemon?.id).toHaveLength(8);
@@ -214,6 +215,60 @@ describe('matchModpack', () => {
     expect(matchModpack('Vault Hunters 3')).toBeNull();
     expect(matchModpack('RLCraft')).toBeNull();
     expect(matchModpack('Paper')).toBeNull();
+  });
+});
+
+describe('matchCurseForge', () => {
+  it('matches the popular CurseForge-only packs and their variants', () => {
+    expect(matchCurseForge('All the Mods 9')?.slug).toBe('all-the-mods-9');
+    expect(matchCurseForge('ATM9')?.slug).toBe('all-the-mods-9');
+    expect(matchCurseForge('All the Mods 9 - To the Sky')?.slug).toBe('all-the-mods-9-sky');
+    expect(matchCurseForge('ATM9 Sky')?.slug).toBe('all-the-mods-9-sky');
+    expect(matchCurseForge('atm9-sky')?.slug).toBe('all-the-mods-9-sky');
+    expect(matchCurseForge('ATM9 Expert')?.slug).toBe('all-the-mods-9-expert');
+    expect(matchCurseForge('All the Mods 10')?.slug).toBe('all-the-mods-10');
+    expect(matchCurseForge('ATM10 Sky')?.slug).toBe('all-the-mods-10-sky');
+    expect(matchCurseForge('Vault Hunters Third Edition')?.slug).toBe('vault-hunters-1-18-2');
+    expect(matchCurseForge('RLCraft')?.slug).toBe('rlcraft');
+    expect(matchCurseForge('DawnCraft')?.slug).toBe('dawn-craft');
+  });
+
+  it('does not read a Minecraft version as a Vault Hunters edition', () => {
+    expect(matchCurseForge('Vault Hunters 3')?.slug).toBe('vault-hunters-1-18-2');
+    expect(matchCurseForge('Vault Hunters 2')?.slug).toBe('vault-hunters-official-modpack');
+    expect(matchCurseForge('Vault Hunters 1.18.2')).toBeNull();
+  });
+
+  it('returns a provider-tagged stable id and slug', () => {
+    expect(matchCurseForge('All the Mods 9')).toEqual({
+      provider: 'curseforge',
+      id: '715572',
+      slug: 'all-the-mods-9',
+    });
+  });
+
+  it('matches variants before their family, including hyphenated image names', () => {
+    const cases: Array<[string, string]> = [
+      ['ATM9 No Frills', 'all-the-mods-9-no-frills'],
+      ['All the Mods 9 - No Frills', 'all-the-mods-9-no-frills'],
+      ['ATM9 Expert', 'all-the-mods-9-expert'],
+      ['ATM9 Sky', 'all-the-mods-9-sky'],
+      ['atm9-sky', 'all-the-mods-9-sky'],
+      ['ATM10 Sky', 'all-the-mods-10-sky'],
+      ['Better MC [FABRIC]', 'better-mc-fabric-bmc2'],
+      ['Better MC [NEOFORGE]', 'better-mc-neoforge-bmc5'],
+      ['Better MC [FORGE]', 'better-mc-forge-bmc4'],
+      ['FTB StoneBlock 3', 'ftb-stoneblock-3'],
+    ];
+
+    for (const [egg, slug] of cases) {
+      expect(matchCurseForge(egg)?.slug, egg).toBe(slug);
+    }
+  });
+
+  it('does not match a server platform or another game', () => {
+    expect(matchCurseForge('Paper')).toBeNull();
+    expect(matchCurseForge('Rust')).toBeNull();
   });
 });
 
@@ -230,6 +285,7 @@ describe('resolveModpackTarget', () => {
 
   it('returns both keys for a bundled pack', () => {
     expect(resolveModpackTarget('uuid-1', 'Fabulously Optimized')).toEqual({
+      provider: 'modrinth',
       id: '1KVo5zza',
       slug: 'fabulously-optimized',
     });
@@ -237,21 +293,31 @@ describe('resolveModpackTarget', () => {
 
   it('classifies a configured slug and a configured id', () => {
     setNuCardsConfig({ modpack: { 'uuid-1': 'cobbleverse' } });
-    expect(resolveModpackTarget('uuid-1')).toEqual({ id: null, slug: 'cobbleverse' });
+    expect(resolveModpackTarget('uuid-1')).toEqual({
+      provider: 'modrinth',
+      id: null,
+      slug: 'cobbleverse',
+    });
 
     setNuCardsConfig({ modpack: { 'uuid-1': 'Jkb29YJU' } });
-    expect(resolveModpackTarget('uuid-1')).toEqual({ id: 'Jkb29YJU', slug: null });
+    expect(resolveModpackTarget('uuid-1')).toEqual({
+      provider: 'modrinth',
+      id: 'Jkb29YJU',
+      slug: null,
+    });
   });
 
   it('prefers config over the tag, and both over the bundled map', () => {
     setNuCardsConfig({ modpack: { 'uuid-1': 'cobbleverse' } });
     expect(resolveModpackTarget('uuid-1', 'Cobblemon', undefined, '[modpack: cobblemon-fabric]')).toEqual({
+      provider: 'modrinth',
       id: null,
       slug: 'cobbleverse',
     });
 
     setNuCardsConfig({ modpack: {} });
     expect(resolveModpackTarget('uuid-1', 'Cobblemon', undefined, '[modpack: cobblemon-fabric]')).toEqual({
+      provider: 'modrinth',
       id: null,
       slug: 'cobblemon-fabric',
     });
@@ -259,7 +325,41 @@ describe('resolveModpackTarget', () => {
 
   it('reads the JSON text the settings form stores', () => {
     setNuCardsConfig({ modpack: JSON.stringify({ 'uuid-1': 'cobbleverse' }) });
-    expect(resolveModpackTarget('uuid-1')).toEqual({ id: null, slug: 'cobbleverse' });
+    expect(resolveModpackTarget('uuid-1')).toEqual({
+      provider: 'modrinth',
+      id: null,
+      slug: 'cobbleverse',
+    });
+  });
+
+  it('resolves an explicit CurseForge map, a prefixed tag, and a bundled pack', () => {
+    setNuCardsConfig({ curseforge: { 'uuid-1': 'all-the-mods-9' } });
+    expect(resolveModpackTarget('uuid-1')).toEqual({
+      provider: 'curseforge',
+      id: null,
+      slug: 'all-the-mods-9',
+    });
+
+    setNuCardsConfig({ curseforge: {} });
+    expect(
+      resolveModpackTarget('uuid-1', 'Paper', undefined, '[modpack: curseforge:rlcraft]')
+    ).toEqual({ provider: 'curseforge', id: null, slug: 'rlcraft' });
+
+    expect(resolveModpackTarget('uuid-1', 'ATM9')).toEqual({
+      provider: 'curseforge',
+      id: '715572',
+      slug: 'all-the-mods-9',
+    });
+  });
+
+  it('ignores a catalogue that the caller did not enable', () => {
+    setNuCardsConfig({ curseforge: { 'uuid-1': 'all-the-mods-9' } });
+    expect(resolveModpackTarget('uuid-1', 'ATM9', undefined, undefined, ['modrinth'])).toBeNull();
+
+    setNuCardsConfig({ curseforge: {} });
+    expect(
+      resolveModpackTarget('uuid-1', 'Fabulously Optimized', undefined, undefined, ['curseforge'])
+    ).toBeNull();
   });
 
   it('returns null when nothing matches', () => {

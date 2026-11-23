@@ -12,9 +12,13 @@
  */
 
 import { ART_SOURCES, matchGameKey, steamAppId, steamHeaderUrls, type ArtSource } from './gameArt';
+import { matchCurseForge } from './curseforgeSlugs';
 import { coverFor } from './patterns';
 import { matchModpack } from './modpackSlugs';
+import type { ModpackProvider, ModpackTarget } from './modpackTypes';
 import { isPrivateHost, normalizeHost, parseModpackTag, parsePlayersTag } from './tags';
+
+export type { ModpackProvider, ModpackTarget } from './modpackTypes';
 
 export const TONES = ['rosy', 'ebony', 'taupe', 'indigo', 'lavender'] as const;
 export const BACKGROUND_PRESETS = ['wash', 'grid', 'weave', 'glow', 'none'] as const;
@@ -35,6 +39,7 @@ export interface NuCardsConfig {
   art?: unknown;
   artByEgg?: unknown;
   modpack?: unknown;
+  curseforge?: unknown;
   detectByName?: unknown;
   playersProvider?: unknown;
   playersHosts?: unknown;
@@ -75,22 +80,20 @@ export function resolveArtSources(): ArtSource[] {
 }
 
 /* ------------------------------------------------------------
-   Modpack identity (Modrinth)
+   Modpack identity (Modrinth + CurseForge)
    ------------------------------------------------------------ */
 
-/** A Modrinth reference: id is stable, slug is readable. Either may be absent. */
-export interface ModpackTarget {
-  id: string | null;
-  slug: string | null;
-}
-
 const MODRINTH_ID = /^[A-Za-z0-9]{8}$/;
+const CURSEFORGE_ID = /^\d{1,10}$/;
 
 /** Configured values may be either an id or a slug; classify before lookup. */
-function classifyModpackTarget(value: string): ModpackTarget | null {
+function classifyModpackTarget(value: string, provider: ModpackProvider): ModpackTarget | null {
   const trimmed = value.trim();
-  if (MODRINTH_ID.test(trimmed)) return { id: trimmed, slug: null };
-  if (/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(trimmed)) return { id: null, slug: trimmed };
+  const idPattern = provider === 'curseforge' ? CURSEFORGE_ID : MODRINTH_ID;
+  if (idPattern.test(trimmed)) return { provider, id: trimmed, slug: null };
+  if (/^[a-z0-9][a-z0-9_-]{1,63}$/i.test(trimmed)) {
+    return { provider, id: null, slug: trimmed };
+  }
   return null;
 }
 
@@ -103,29 +106,56 @@ export function resolveDetectByName(): boolean {
 }
 
 /**
- * config.modpack[uuid] → [modpack: slug|id] → verified bundled map.
- * The bundled map returns both keys so a renamed slug cannot break lookups.
+ * config.curseforge[uuid] → config.modpack[uuid] → [modpack: …] → bundled map.
+ * The caller passes the enabled artwork providers so a disabled catalogue never
+ * wins over an enabled one. Bundled entries return both keys so a renamed slug
+ * cannot break lookups.
  */
 export function resolveModpackTarget(
   uuid: string,
   eggName?: string,
   dockerImage?: string,
-  description?: string
+  description?: string,
+  providers: readonly ModpackProvider[] = ['modrinth', 'curseforge']
 ): ModpackTarget | null {
+  const enabled = new Set(providers);
+
+  const configuredCurseForge = readMap(config.curseforge)[uuid];
+  if (enabled.has('curseforge') && typeof configuredCurseForge === 'string') {
+    const target = classifyModpackTarget(configuredCurseForge, 'curseforge');
+    if (target) return target;
+  }
+
   const perServer = readMap(config.modpack)[uuid];
-  if (typeof perServer === 'string') {
-    const target = classifyModpackTarget(perServer);
+  if (enabled.has('modrinth') && typeof perServer === 'string') {
+    const target = classifyModpackTarget(perServer, 'modrinth');
     if (target) return target;
   }
 
   const fromTag = parseModpackTag(description);
   if (fromTag) {
-    const target = classifyModpackTarget(fromTag);
-    if (target) return target;
+    const provider: ModpackProvider = /^curseforge:/i.test(fromTag) ? 'curseforge' : 'modrinth';
+    if (enabled.has(provider)) {
+      const target = classifyModpackTarget(fromTag.replace(/^curseforge:/i, ''), provider);
+      if (target) return target;
+    }
   }
 
-  const bundled = matchModpack(eggName, dockerImage);
-  return bundled ? { id: bundled.id, slug: bundled.slug } : null;
+  if (enabled.has('modrinth')) {
+    const bundled = matchModpack(eggName, dockerImage);
+    if (bundled) {
+      return { provider: bundled.provider, id: bundled.id, slug: bundled.slug };
+    }
+  }
+
+  if (enabled.has('curseforge')) {
+    const bundled = matchCurseForge(eggName, dockerImage);
+    if (bundled) {
+      return { provider: bundled.provider, id: bundled.id, slug: bundled.slug };
+    }
+  }
+
+  return null;
 }
 
 /* ------------------------------------------------------------

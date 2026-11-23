@@ -7,6 +7,8 @@ namespace NuCards\Console;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
+use NuCards\Visuals\CurseForgeClient;
+use NuCards\Visuals\CurseForgeManifestReader;
 use NuCards\Visuals\ModpackCatalog;
 use NuCards\Visuals\ModrinthClient;
 use NuCards\Visuals\PluginManifestReader;
@@ -21,13 +23,17 @@ use Throwable;
 final class WarmVisualsCommand extends Command
 {
     protected $signature = 'nucards:visuals:warm
-        {server? : Server UUID or identifier to warm}
+        {server? : Server UUID, short identifier, or exact name to warm}
         {--force : Re-read manifests and replace cached plugin icons}';
 
     protected $description = 'Warm NuCards modpack and plugin manifest caches without scanning JAR files';
 
-    public function handle(PluginManifestReader $reader, ModrinthClient $modrinth): int
-    {
+    public function handle(
+        PluginManifestReader $reader,
+        ModrinthClient $modrinth,
+        CurseForgeClient $curseforge,
+        CurseForgeManifestReader $curseforgeManifests
+    ): int {
         $settings = VisualSettings::load();
         $needle = $this->argument('server');
         $force = (bool) $this->option('force');
@@ -38,7 +44,10 @@ final class WarmVisualsCommand extends Command
 
         if (is_string($needle) && $needle !== '') {
             $query->where(static function (Builder $builder) use ($needle): void {
-                $builder->where('uuid', $needle)->orWhere('identifier', $needle);
+                $builder
+                    ->where('uuid', $needle)
+                    ->orWhere('uuidShort', $needle)
+                    ->orWhere('name', $needle);
             });
         }
 
@@ -52,9 +61,13 @@ final class WarmVisualsCommand extends Command
         $warmed = 0;
         foreach ($servers as $server) {
             try {
-                $target = ModpackCatalog::targetFor($server, $settings);
+                $manifestTarget = $settings->hasArtSource('curseforge')
+                    ? $curseforgeManifests->resolveTarget($server, $curseforge, $force)
+                    : null;
+                $target = ModpackCatalog::targetFor($server, $settings, $manifestTarget);
                 if ($target !== null) {
-                    $modrinth->warmProject($target);
+                    $client = $target['provider'] === 'curseforge' ? $curseforge : $modrinth;
+                    $client->warmProject($target);
                 }
 
                 $manifest = $reader->read($server, $force);

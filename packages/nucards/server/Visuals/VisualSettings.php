@@ -38,7 +38,7 @@ final readonly class VisualSettings
         $values = is_array($raw) ? $raw : (is_string($raw) ? [$raw] : []);
         $sources = array_values(array_unique(array_filter(
             $values,
-            static fn (mixed $value): bool => is_string($value) && in_array($value, ['preset', 'steam', 'modrinth'], true)
+            static fn (mixed $value): bool => is_string($value) && in_array($value, ['preset', 'steam', 'modrinth', 'curseforge'], true)
         )));
 
         return $sources === [] ? ['preset'] : $sources;
@@ -64,6 +64,12 @@ final readonly class VisualSettings
     public function modpack(string $uuid): ?string
     {
         $value = $this->map('modpack')[$uuid] ?? null;
+        return is_string($value) ? $value : null;
+    }
+
+    public function curseforge(string $uuid): ?string
+    {
+        $value = $this->map('curseforge')[$uuid] ?? null;
         return is_string($value) ? $value : null;
     }
 

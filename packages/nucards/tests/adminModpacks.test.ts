@@ -1,17 +1,23 @@
 import { describe, it, expect } from 'vitest';
 import {
   MODPACK_PAGE_SIZE,
+  curseforgeFallbackMessage,
+  curseforgeSearchUrl,
   formatDownloadCount,
   isHttpsImageUrl,
   isModpackRef,
   mergeModpackHits,
   modpackSearchUrl,
   parseAdminServers,
+  parseCurseForgeHits,
+  parseCurseForgeInput,
+  parseCurseForgeProject,
+  parseCurseForgeSearch,
   parseModpackHits,
   parseModpackInput,
   parseModpackProject,
   parseModpackSearch,
-  withModrinth,
+  withArtSource,
 } from '../src/client/admin/modpacks';
 
 describe('isHttpsImageUrl', () => {
@@ -224,14 +230,30 @@ describe('parseAdminServers', () => {
     const rows = parseAdminServers({
       data: [
         { uuid: 'u1', name: 'Survival', egg: 'Paper', modpack: 'prominence-2-fabric', art: 'https://x.test/a.png' },
-        { uuid: 'u2', name: 'Packs', modpack: 'has space', art: 'http://x.test/a.png' },
+        { uuid: 'u2', name: 'Packs', modpack: 'has space', curseforge: 'all-the-mods-9', art: 'http://x.test/a.png' },
         { uuid: 3, name: 'bad' },
       ],
     });
 
     expect(rows).toEqual([
-      { uuid: 'u1', name: 'Survival', egg: 'Paper', modpack: 'prominence-2-fabric', art: 'https://x.test/a.png' },
-      { uuid: 'u2', name: 'Packs', egg: null, modpack: null, art: null },
+      {
+        uuid: 'u1',
+        name: 'Survival',
+        egg: 'Paper',
+        modpack: 'prominence-2-fabric',
+        curseforge: null,
+        curseforgeStatus: null,
+        art: 'https://x.test/a.png',
+      },
+      {
+        uuid: 'u2',
+        name: 'Packs',
+        egg: null,
+        modpack: null,
+        curseforge: 'all-the-mods-9',
+        curseforgeStatus: null,
+        art: null,
+      },
     ]);
   });
 
@@ -239,16 +261,135 @@ describe('parseAdminServers', () => {
     expect(parseAdminServers({})).toEqual([]);
     expect(parseAdminServers({ data: 'nope' })).toEqual([]);
   });
+
+  it('keeps only known CurseForge cache statuses', () => {
+    const rows = parseAdminServers({
+      data: [
+        { uuid: 'u1', name: 'Outage', curseforgeStatus: 'unavailable' },
+        { uuid: 'u2', name: 'Cold', curseforgeStatus: 'missing' },
+        { uuid: 'u3', name: 'Ready', curseforgeStatus: 'ready' },
+        { uuid: 'u4', name: 'Odd', curseforgeStatus: 'degraded' },
+      ],
+    });
+
+    expect(rows.map((row) => row.curseforgeStatus)).toEqual([
+      'unavailable',
+      'missing',
+      'ready',
+      null,
+    ]);
+  });
 });
 
-describe('withModrinth', () => {
-  it('adds modrinth without dropping existing sources', () => {
-    expect(withModrinth(['preset'])).toEqual(['preset', 'modrinth']);
-    expect(withModrinth(['preset', 'steam'])).toEqual(['preset', 'steam', 'modrinth']);
+describe('curseforgeFallbackMessage', () => {
+  it('names outages and uncached targets without claiming cached or manual art broke', () => {
+    const message = curseforgeFallbackMessage(2, 1);
+    expect(message).toContain('2 servers could not load CurseForge artwork');
+    expect(message).toContain('curse.tools may be unavailable');
+    expect(message).toContain('1 server has no cached CurseForge artwork');
+    expect(message).toContain('Cached and manual artwork is unaffected');
+  });
+
+  it('returns no notice when there is nothing to report', () => {
+    expect(curseforgeFallbackMessage(0, 0)).toBeNull();
+  });
+});
+
+describe('withArtSource', () => {
+  it('adds a provider without dropping the others', () => {
+    expect(withArtSource(['preset', 'modrinth'], 'curseforge')).toEqual([
+      'preset',
+      'modrinth',
+      'curseforge',
+    ]);
+    expect(withArtSource(['preset', 'steam'], 'modrinth')).toEqual(['preset', 'steam', 'modrinth']);
   });
 
   it('is idempotent and drops unknown values', () => {
-    expect(withModrinth(['preset', 'modrinth'])).toEqual(['preset', 'modrinth']);
-    expect(withModrinth(['preset', 'bogus', 'modrinth'])).toEqual(['preset', 'modrinth']);
+    expect(withArtSource(['preset', 'bogus', 'curseforge'], 'curseforge')).toEqual([
+      'preset',
+      'curseforge',
+    ]);
+  });
+});
+
+describe('curseforgeSearchUrl', () => {
+  it('builds a modpack-only search with loader, version, sort and paging', () => {
+    const url = decodeURIComponent(
+      curseforgeSearchUrl('All the Mods 9', {
+        loader: 'fabric',
+        gameVersion: '1.20.1',
+        sort: 'downloads',
+        offset: 40,
+        limit: 20,
+      })
+    );
+
+    expect(url).toContain('api.curse.tools/v1/mods/search');
+    expect(url).toContain('gameId=432');
+    expect(url).toContain('classId=4471');
+    expect(url).toContain('searchFilter=All+the+Mods+9');
+    expect(url).toContain('gameVersion=1.20.1');
+    expect(url).toContain('modLoaderType=4');
+    expect(url).toContain('sortField=6');
+    expect(url).toContain('index=40');
+    expect(url).toContain('pageSize=20');
+  });
+
+  it('clamps the page size to the API maximum', () => {
+    expect(decodeURIComponent(curseforgeSearchUrl('', { limit: 500 }))).toContain('pageSize=50');
+  });
+});
+
+describe('CurseForge payloads', () => {
+  const project = {
+    id: 715572,
+    classId: 4471,
+    name: 'All the Mods 9 - ATM9',
+    slug: 'all-the-mods-9',
+    authors: [{ name: 'ATMTeam' }],
+    downloadCount: 12_345_678,
+    logo: { thumbnailUrl: 'https://media.forgecdn.net/avatars/atm9.png' },
+  };
+
+  it('maps a search page and its total', () => {
+    const page = parseCurseForgeSearch({
+      data: [project],
+      pagination: { totalCount: 42 },
+    });
+
+    expect(page.hits).toEqual([
+      {
+        id: '715572',
+        slug: 'all-the-mods-9',
+        title: 'All the Mods 9 - ATM9',
+        author: 'ATMTeam',
+        iconUrl: 'https://media.forgecdn.net/avatars/atm9.png',
+        downloads: 12_345_678,
+      },
+    ]);
+    expect(page.totalHits).toBe(42);
+  });
+
+  it('maps a single project and drops malformed rows', () => {
+    expect(parseCurseForgeProject({ data: project })?.slug).toBe('all-the-mods-9');
+    expect(parseCurseForgeProject({ data: { slug: 'missing-id' } })).toBeNull();
+    expect(parseCurseForgeHits({ data: [{ slug: 'no-id' }, null, project] })).toHaveLength(1);
+  });
+
+  it('rejects a mod id that is not a modpack', () => {
+    expect(parseCurseForgeProject({ data: { ...project, classId: 6 } })).toBeNull();
+    expect(parseCurseForgeHits({ data: [{ ...project, classId: 6 }] })).toHaveLength(0);
+  });
+
+  it('parses a slug, numeric id, or CurseForge modpack URL', () => {
+    expect(parseCurseForgeInput('all-the-mods-9')).toBe('all-the-mods-9');
+    expect(parseCurseForgeInput('715572')).toBe('715572');
+    expect(
+      parseCurseForgeInput('https://www.curseforge.com/minecraft/modpacks/all-the-mods-9/files')
+    ).toBe('all-the-mods-9');
+    expect(parseCurseForgeInput('https://modrinth.com/modpack/all-the-mods-9')).toBeNull();
+    expect(parseCurseForgeInput('https://www.curseforge.com/minecraft/mc-mods/jei')).toBeNull();
+    expect(parseCurseForgeInput('has space')).toBeNull();
   });
 });
