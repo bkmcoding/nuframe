@@ -170,4 +170,13 @@ describe('fetchCurseForgeArt', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(again?.iconUrl).toBe(PROJECT.logo.thumbnailUrl);
   });
+
+  it('does not cache a hit under an untried slug that could point elsewhere', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(okResponse({ data: PROJECT }));
+
+    await fetchCurseForgeArt(TARGET, fetchMock as unknown as typeof fetch);
+
+    expect(memoryStorage.getItem('nucards:curseforge:715572')).not.toBeNull();
+    expect(memoryStorage.getItem('nucards:curseforge:all-the-mods-9')).toBeNull();
+  });
 });

@@ -36,10 +36,7 @@ $parsed = CurseForgeManifest::parse($manifest);
 check($parsed !== null, 'valid manifest parsed');
 check($parsed['projectId'] === '715572', 'root project id retained');
 check($parsed['name'] === 'All the Mods 9 - ATM9', 'name retained');
-check($parsed['version'] === '1.0.0', 'version retained');
-check($parsed['minecraft'] === '1.20.1', 'minecraft version retained');
-check($parsed['loader'] === 'forge-47.3.0', 'loader retained');
-check($parsed['modProjectIds'] === ['238222'], 'child project ids de-duplicated');
+check(array_keys($parsed) === ['projectId', 'name'], 'only identity fields retained');
 
 $standard = json_encode([
     'minecraft' => ['version' => '1.20.1', 'modLoaders' => []],
@@ -56,17 +53,17 @@ check($standardParsed !== null, 'standard manifest parsed');
 check($standardParsed['projectId'] === null, 'child id is never promoted to pack id');
 check($standardParsed['name'] === 'Fabulously Optimized', 'standard manifest keeps its name');
 
-$collision = json_encode([
+// Child file entries are diagnostics, not trusted pack identity. A malformed
+// entry must not discard an otherwise valid manifest.
+$malformedFiles = json_encode([
     'manifestType' => 'minecraftModpack',
     'manifestVersion' => 1,
-    'projectID' => 844662,
-    'name' => 'Bad Pack',
-    'files' => [
-        ['projectID' => 844662, 'fileID' => 1, 'required' => true],
-    ],
+    'projectID' => 715572,
+    'name' => 'All the Mods 9 - ATM9',
+    'files' => [['projectID' => 'not-a-project']],
 ], JSON_THROW_ON_ERROR);
 
-check(CurseForgeManifest::parse($collision)['projectId'] === null, 'root id matching a child id is rejected');
+check(CurseForgeManifest::parse($malformedFiles)['projectId'] === '715572', 'unused file entries ignored');
 
 $wrongType = json_encode([
     'manifestType' => 'somethingElse',

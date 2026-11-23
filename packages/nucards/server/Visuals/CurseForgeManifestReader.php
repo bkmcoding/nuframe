@@ -30,15 +30,7 @@ final class CurseForgeManifestReader
     public function __construct(private readonly ReadsFileContents $files) {}
 
     /**
-     * @return array{
-     *   projectId: string|null,
-     *   name: string|null,
-     *   version: string|null,
-     *   minecraft: string|null,
-     *   loader: string|null,
-     *   modProjectIds: list<string>,
-     *   revision: string
-     * }|null
+     * @return array{projectId: string|null, name: string|null}|null
      */
     public function read(Server $server, bool $force = false): ?array
     {
@@ -93,14 +85,6 @@ final class CurseForgeManifestReader
         $parsed = [
             'projectId' => $manifest['projectId'] ?? $instance['projectId'] ?? null,
             'name' => $manifest['name'] ?? $instance['name'] ?? null,
-            'version' => $manifest['version'] ?? null,
-            'minecraft' => $manifest['minecraft'] ?? null,
-            'loader' => $manifest['loader'] ?? null,
-            'modProjectIds' => $manifest['modProjectIds'] ?? [],
-            'revision' => hash('sha256', implode('|', [
-                $manifest['revision'] ?? '',
-                $instance['revision'] ?? '',
-            ])),
         ];
 
         Cache::put($key, $parsed, now()->addMinutes(self::SUCCESS_TTL_MINUTES));
@@ -111,7 +95,7 @@ final class CurseForgeManifestReader
     /**
      * Resolve a manifest target for the warm command. An explicit parent id is
      * used only after the project exists as a modpack; a standard manifest
-     * falls back to an exact/near-exact match on the real pack name.
+     * falls back to an exact title or slug match on the real pack name.
      *
      * @return array{provider: 'curseforge', id: string, slug: null}|null
      */

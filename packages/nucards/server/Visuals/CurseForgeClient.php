@@ -63,8 +63,7 @@ final class CurseForgeClient extends CachedProjectClient
     /**
      * Resolve a pack by its real manifest name when the manifest does not
      * expose a parent project id. This is warm-command work only and accepts
-     * one exact title, or one candidate that contains every manifest-name
-     * token. A tie is rejected instead of guessed.
+     * one exact title or slug. A near match is rejected instead of guessed.
      *
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
@@ -136,14 +135,9 @@ final class CurseForgeClient extends CachedProjectClient
     private function matchByName(string $name, array $rows): ?array
     {
         $wanted = self::normalizedName($name);
-        $wantedTokens = self::nameTokens($name);
-        if ($wantedTokens === []) {
-            return null;
-        }
 
         $exact = [];
         $slugMatches = [];
-        $contains = [];
         $wantedSlug = self::slugify($name);
 
         foreach ($rows as $row) {
@@ -164,19 +158,6 @@ final class CurseForgeClient extends CachedProjectClient
             $slug = $row['slug'] ?? null;
             if ($wantedSlug !== '' && is_string($slug) && mb_strtolower($slug) === $wantedSlug) {
                 $slugMatches[] = $row;
-                continue;
-            }
-
-            $tokens = array_flip(self::nameTokens($title));
-            $hasEveryToken = true;
-            foreach ($wantedTokens as $token) {
-                if (! isset($tokens[$token])) {
-                    $hasEveryToken = false;
-                    break;
-                }
-            }
-            if ($hasEveryToken) {
-                $contains[] = $row;
             }
         }
 
@@ -194,15 +175,7 @@ final class CurseForgeClient extends CachedProjectClient
             return null;
         }
 
-        return count($contains) === 1 ? $contains[0] : null;
-    }
-
-    /** @return list<string> */
-    private static function nameTokens(string $value): array
-    {
-        $tokens = preg_split('/[^a-z0-9]+/', self::normalizedName($value)) ?: [];
-
-        return array_values(array_filter($tokens, static fn (string $token): bool => $token !== ''));
+        return null;
     }
 
     private static function normalizedName(string $value): string

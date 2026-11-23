@@ -195,6 +195,19 @@ function CardBody({ model }: { model: Model }) {
   // warm command, which the browser cannot. Keep the local catalogue only as
   // the fallback while the bridge is unknown or unavailable.
   const bridgeTarget = modpackArtEnabled ? (bridge?.modpack ?? null) : null;
+  // The bridge also carries the warmed project's icon and gallery. When it has
+  // both, do not make the browser repeat the CurseForge lookup just to fill in
+  // the same art. If either is missing, fetch so the card can fill the gap.
+  const bridgeArtAvailable = Boolean(
+    bridgeTarget &&
+      (bridge?.icon ||
+        bridge?.background.candidates.some((candidate) => candidate.source === 'modpack')),
+  );
+  const bridgeArtComplete = Boolean(
+    bridgeTarget &&
+      bridge?.icon &&
+      bridge?.background.candidates.some((candidate) => candidate.source === 'modpack'),
+  );
   const selection = selectCardModpack(bridgeTarget, bundledTarget);
   const bundledKey = selection.target
     ? `${selection.target.provider}:${selection.target.id ?? selection.target.slug}:${
@@ -263,7 +276,9 @@ function CardBody({ model }: { model: Model }) {
       setModpackState('linked');
       const result =
         target.provider === 'curseforge'
-          ? await fetchCurseForgeArt(target)
+          ? bridgeArtComplete
+            ? null
+            : await fetchCurseForgeArt(target)
           : await fetchModpackArt(target);
       if (alive) setModpack(result);
     })();
@@ -273,7 +288,16 @@ function CardBody({ model }: { model: Model }) {
     };
     // The identity string avoids refetching when the config object or bridge
     // snapshot is re-created with the same pack.
-  }, [bundledKey, eggName, name, canDetectByName, modrinthEnabled, curseforgeEnabled, modpackArtEnabled]);
+  }, [
+    bundledKey,
+    eggName,
+    name,
+    canDetectByName,
+    modrinthEnabled,
+    curseforgeEnabled,
+    modpackArtEnabled,
+    bridgeArtComplete,
+  ]);
 
   /* ---------- player counts (Minecraft only, never when offline) ---------- */
   const playersSettings = resolvePlayersSettings();
@@ -397,7 +421,7 @@ function CardBody({ model }: { model: Model }) {
         ? canDetectByName
           ? 'No modpack linked. No strong match from the egg or server name.'
           : 'No modpack linked. No strong match from the egg name.'
-        : modpackState === 'linked' && !modpack
+        : modpackState === 'linked' && !modpack && !bridgeArtAvailable
           ? 'Modpack linked, but its artwork is unavailable.'
           : undefined;
 

@@ -61,7 +61,13 @@ final class WarmVisualsCommand extends Command
         $warmed = 0;
         foreach ($servers as $server) {
             try {
+                // An explicit config or description tag already wins over
+                // manifest detection. Skip the Wings read and name search for
+                // those servers; only a cold target or a catalogue match still
+                // needs the manifest checked before the catalogue wins.
+                $known = ModpackCatalog::targetFor($server, $settings);
                 $manifestTarget = $settings->hasArtSource('curseforge')
+                    && ($known === null || $known['source'] === 'catalogue')
                     ? $curseforgeManifests->resolveTarget($server, $curseforge, $force)
                     : null;
                 $target = ModpackCatalog::targetFor($server, $settings, $manifestTarget);

@@ -82,7 +82,9 @@ export async function fetchProjectArt(
       if (failed.has(key)) continue;
       const result = await request(key);
       if (result) {
-        for (const writeKey of keys) writeCache(prefix, writeKey, result);
+        // Cache only the key that resolved. A stale secondary slug can point
+        // somewhere else, so copying the hit would misattribute another pack.
+        writeCache(prefix, key, result);
         return result;
       }
     }
