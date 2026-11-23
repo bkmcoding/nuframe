@@ -38,8 +38,8 @@ Part of the **NuPanel Modular Extension Suite**.
 - **NuFrame token layer**: surfaces, ink, status colours, radii, and spacing are
   read as `var(--nf-*, fallback)` inside `.nn-root`. No `:root` overrides, no
   Tailwind preflight, and no host element resets.
-- **Optional NuCards visuals**: when NuCards is installed, rows can show its
-  canonical server icon and a subtle background wash. Without that store, or
+- **Optional NuCards visuals**: when NuCards is installed, rows show its game
+  glyph and a wash seeded from the matching cover hue. Without that store, or
   until it responds, rows keep their initials.
 
 The list endpoint reports installation and suspension states, not live power
@@ -68,13 +68,26 @@ that happened while the palette was closed is still picked up. When a compatible
 store exists, NuNav asks it to `ensure` the current server UUIDs; the store may
 serve cached values or make one batched request.
 
-Rows use the store when it has data:
+Rows use the store when it has data, in this order:
 
-- the canonical server icon replaces the initial mark;
-- the first usable background candidate is drawn as a low-opacity row wash;
-- if the icon image fails, the row returns to its initial; a failed background
-  advances to the next candidate or removes the wash;
-- plugin icons are intentionally ignored in Phase 1.
+- **Icon**: a canonical image icon when NuCards has one (a linked Modrinth
+  pack), otherwise the card's own game glyph — `gamepad`, `flame`, `boxes`,
+  `leaf`, `sparkles` or `server` — tinted with the game's accent hue. The
+  server-name initial is only used when there is no bridged visual at all, or
+  when the bridge sends a glyph this build does not know.
+- **Background**: the first usable candidate image as a low-opacity wash. When a
+  visual has no image candidate, a seeded wash takes over in the same hue as the
+  card's generated cover, so a default install (no custom art, Steam art off)
+  still shows a background that matches the card. Both washes fade before the
+  server name so row text keeps its contrast.
+- If an image icon fails, the row falls back to the glyph; a failed background
+  advances to the next candidate and then to the seeded wash.
+- Plugin icons are intentionally ignored in Phase 1.
+
+The glyphs, the hue table and the seeded-wash algorithm are NuNav's own copy of
+NuCards' identity contract (`src/client/identity.ts`). NuNav still has no
+package dependency on NuCards; `tests/identity.test.ts` pins the copied hue table
+and seed sequence to the files NuCards owns, so the two cannot drift silently.
 
 The fallback is not an error state:
 

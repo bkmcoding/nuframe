@@ -15,6 +15,9 @@ export interface SharedServerVisual {
   revision?: string;
   identity?: {
     label?: string;
+    /** NuCards' canonical game glyph; validated by the row before use. */
+    glyph?: string;
+    gameKey?: string | null;
   };
   background?: {
     candidates?: SharedVisualCandidate[];

@@ -171,6 +171,85 @@ describe('QuickSwitcher palette states', () => {
     }
   });
 
+  it('draws the canonical game glyph and its seeded wash when the bridge has no image', () => {
+    const store = {
+      version: 1,
+      storeId: 'identity-store',
+      ensure: async () => {},
+      get: () => ({
+        revision: 'visual-2',
+        identity: { label: 'Rust', glyph: 'flame', gameKey: 'rust' },
+        background: { candidates: [] },
+        icon: null,
+      }),
+      subscribe: () => () => {},
+    };
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { __nuPanelVisualsV1: store },
+    });
+
+    try {
+      const html = renderToStaticMarkup(
+        <QuickSwitcher
+          isOpen
+          servers={[atlas]}
+          loading={false}
+          error={null}
+          total={1}
+          showTrigger={false}
+        />
+      );
+
+      // No image icon, so the card's own game glyph stands in for the initial.
+      expect(html).toContain('nn-option-mark-glyph');
+      expect(html).toMatch(/--nn-mark-hue:\d+/);
+      expect(html).not.toContain('nn-option-mark-art');
+      expect(html).not.toMatch(/nn-option-mark[^>]*>A<\/span>/);
+      // No background candidate, so the seeded wash takes over.
+      expect(html).toContain('nn-option-wash-tint');
+      expect(html).toContain('radial-gradient');
+    } finally {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
+
+  it('keeps the initial when the bridge sends a glyph the card cannot draw', () => {
+    const store = {
+      version: 1,
+      storeId: 'unknown-glyph-store',
+      ensure: async () => {},
+      get: () => ({
+        revision: 'visual-3',
+        identity: { label: 'Mystery', glyph: 'rocket', gameKey: null },
+        background: { candidates: [] },
+      }),
+      subscribe: () => () => {},
+    };
+    Object.defineProperty(globalThis, 'window', {
+      configurable: true,
+      value: { __nuPanelVisualsV1: store },
+    });
+
+    try {
+      const html = renderToStaticMarkup(
+        <QuickSwitcher
+          isOpen
+          servers={[atlas]}
+          loading={false}
+          error={null}
+          total={1}
+          showTrigger={false}
+        />
+      );
+
+      expect(html).not.toContain('nn-option-mark-glyph');
+      expect(html).toMatch(/nn-option-mark[^>]*>A<\/span>/);
+    } finally {
+      Reflect.deleteProperty(globalThis, 'window');
+    }
+  });
+
   it('renders favorites and recents as labelled sections', () => {
     storage.set(
       'nunav:favorites:v1',

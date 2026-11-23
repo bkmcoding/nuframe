@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -17,6 +18,13 @@ import {
 import { contextInitial, statusTone } from './serverModel';
 import { QUICK_SWITCHER_OPEN_EVENT } from './quickSwitcherBus';
 import { useSharedVisuals, type SharedServerVisual } from './visuals';
+import {
+  coverAccentFor,
+  glyphKeyFor,
+  markStyle,
+  washStyle,
+  type IdentityGlyph,
+} from './identity';
 import {
   readFavorites,
   readRecents,
@@ -74,6 +82,50 @@ const STATUS_LABELS: Record<string, string> = {
   unknown: 'Unknown',
 };
 
+/**
+ * The same six glyph roles the card uses for its identity tile. Drawn locally
+ * so a row never depends on a third-party icon CDN (Steam publishes no square
+ * icon) and never renders a broken image.
+ */
+const GLYPH_MARKS: Record<IdentityGlyph, ReactNode> = {
+  gamepad: (
+    <>
+      <rect x="3" y="6.4" width="14" height="7.2" rx="3.6" />
+      <path d="M6.6 10h2M7.6 9v2" />
+      <circle cx="13.1" cy="9.4" r="0.75" fill="currentColor" stroke="none" />
+      <circle cx="14.4" cy="10.6" r="0.75" fill="currentColor" stroke="none" />
+    </>
+  ),
+  flame: (
+    <path d="M10 3.2c2.4 2 3.6 4 3.6 6.6a3.6 3.6 0 0 1-7.2 0c0-1.7.8-3 1.8-4 0 1.1.5 1.9 1.3 2.3.4-1.8 1-3.4 2.5-4.9Z" />
+  ),
+  boxes: (
+    <>
+      <rect x="3.2" y="4" width="6.6" height="6.6" rx="1.4" />
+      <rect x="10.2" y="9.4" width="6.6" height="6.6" rx="1.4" />
+    </>
+  ),
+  leaf: (
+    <>
+      <path d="M5 15c.2-5 4-9 10-9 0 6-4 9.8-9 10" />
+      <path d="M5.4 14.6 12 8" />
+    </>
+  ),
+  sparkles: (
+    <>
+      <path d="M8 4.2 9.4 8l3.8 1.4L9.4 10.8 8 14.6 6.6 10.8 2.8 9.4 6.6 8Z" />
+      <path d="M14.4 12.2l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8Z" />
+    </>
+  ),
+  server: (
+    <>
+      <rect x="3.2" y="4.2" width="13.6" height="4.6" rx="1.4" />
+      <rect x="3.2" y="11.2" width="13.6" height="4.6" rx="1.4" />
+      <path d="M6 6.5h.01M6 13.5h.01" />
+    </>
+  ),
+};
+
 function RowVisual({
   server,
   visual,
@@ -91,6 +143,11 @@ function RowVisual({
 
   const candidate = visual?.background?.candidates?.[artIndex];
   const iconUrl = visual?.icon?.url;
+  const glyph = glyphKeyFor(visual);
+  // Same seed contract as the card cover, so the wash is the cover's hue.
+  const accent = visual
+    ? coverAccentFor(server.uuid ?? server.identifier, visual.identity?.gameKey)
+    : null;
 
   return (
     <>
@@ -105,8 +162,18 @@ function RowVisual({
           aria-hidden="true"
           onError={() => setArtIndex((index) => index + 1)}
         />
+      ) : accent ? (
+        <span
+          className="nn-option-wash nn-option-wash-tint"
+          style={washStyle(accent)}
+          aria-hidden="true"
+        />
       ) : null}
-      <span className="nn-option-mark" aria-hidden="true">
+      <span
+        className={`nn-option-mark${glyph ? ' nn-option-mark-glyph' : ''}`}
+        style={glyph && accent ? markStyle(accent) : undefined}
+        aria-hidden="true"
+      >
         {iconUrl && !iconFailed ? (
           <img
             className="nn-option-mark-art"
@@ -117,6 +184,10 @@ function RowVisual({
             referrerPolicy="no-referrer"
             onError={() => setIconFailed(true)}
           />
+        ) : glyph ? (
+          <svg viewBox="0 0 20 20" focusable="false">
+            {GLYPH_MARKS[glyph]}
+          </svg>
         ) : (
           contextInitial(server.name)
         )}

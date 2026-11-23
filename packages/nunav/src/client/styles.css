@@ -364,6 +364,30 @@
   object-fit: cover;
 }
 
+/* The identity tile: NuCards' game glyph, tinted with the cover's accent hue.
+   The hue rides on --nn-mark-hue (set inline) and falls back to the neutral
+   value, so the tile still renders when the bridge sends no identity. */
+.nn-option-mark-glyph {
+  background: color-mix(in srgb, hsl(var(--nn-mark-hue, 264) 38% 62%) 20%, transparent);
+  color: hsl(var(--nn-mark-hue, 264) 62% 82%);
+}
+
+.nn-option-mark-glyph svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Seeded wash: the cover's hue, faded before the server name so text keeps its
+   contrast. Sits on the same layer as an image wash. */
+.nn-option-wash-tint {
+  opacity: 1;
+}
+
 .nn-option-copy {
   display: grid;
   gap: 2px;
