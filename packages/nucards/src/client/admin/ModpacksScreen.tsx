@@ -3,6 +3,11 @@ import { Search, X } from 'lucide-react';
 import { http, httpErrorToHuman, toast } from '@pterodactyl/sdk';
 import { resolveArtSources, resolveDetectByName } from '../theme';
 import {
+  describeGameOverride,
+  gameKeyOptions,
+  normalizeGameOverrideValue,
+} from '../gameOverride';
+import {
   MODPACK_LOADER_OPTIONS,
   MODPACK_PAGE_SIZE,
   MODPACK_SORT_OPTIONS,
@@ -16,6 +21,7 @@ import {
   parseModpackSearch,
   withModrinth,
   type AdminServer,
+  type GameScope,
   type ModpackHit,
   type ModpackSort,
 } from './modpacks';
@@ -37,6 +43,8 @@ export default function ModpacksScreen() {
   const [query, setQuery] = useState('');
   const [modpackFor, setModpackFor] = useState<AdminServer | null>(null);
   const [artFor, setArtFor] = useState<AdminServer | null>(null);
+  const [gameFor, setGameFor] = useState<AdminServer | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const [modrinthOn, setModrinthOn] = useState(() => resolveArtSources().includes('modrinth'));
   const [enabling, setEnabling] = useState(false);
   const detectByName = resolveDetectByName();
@@ -73,22 +81,26 @@ export default function ModpacksScreen() {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query]);
+  }, [query, reloadKey]);
 
   const patchRow = (uuid: string, patch: Partial<AdminServer>) => {
     setRows((current) => current.map((row) => (row.uuid === uuid ? { ...row, ...patch } : row)));
   };
 
-  /** One save path for both maps; reports failures once, returns success. */
+  /** One save path for all maps; reports failures once, returns success. */
   const save = async (
     server: AdminServer,
-    patch: { modpack?: string | null; art?: string | null }
+    patch: {
+      modpack?: string | null;
+      art?: string | null;
+      game?: string | null;
+      gameScope?: GameScope;
+    }
   ): Promise<boolean> => {
     try {
-      const { data } = await http.put<Partial<Pick<AdminServer, 'modpack' | 'art'>>>(
-        `${API}/servers/${server.uuid}`,
-        patch
-      );
+      const { data } = await http.put<
+        Partial<Pick<AdminServer, 'modpack' | 'art' | 'game' | 'gameScope'>>
+      >(`${API}/servers/${server.uuid}`, patch);
       patchRow(server.uuid, data);
       return true;
     } catch (error) {
@@ -97,10 +109,22 @@ export default function ModpacksScreen() {
     }
   };
 
-  const clearField = async (server: AdminServer, field: 'modpack' | 'art') => {
-    const patch = field === 'modpack' ? { modpack: null } : { art: null };
+  const clearField = async (server: AdminServer, field: 'modpack' | 'art' | 'game') => {
+    const patch =
+      field === 'modpack'
+        ? { modpack: null }
+        : field === 'art'
+          ? { art: null }
+          : { game: null, gameScope: server.gameScope ?? ('server' as const) };
+
     if (await save(server, patch)) {
-      toast.success(field === 'modpack' ? 'Modpack cleared.' : 'Background cleared.');
+      toast.success(
+        field === 'modpack'
+          ? 'Modpack cleared.'
+          : field === 'art'
+            ? 'Background cleared.'
+            : 'Game override cleared.'
+      );
     }
   };
 
@@ -175,6 +199,7 @@ export default function ModpacksScreen() {
         <div className="ncd-admin-table" role="table" aria-label="Servers">
           <div className="ncd-admin-row ncd-admin-row-head" role="row">
             <span role="columnheader">Server</span>
+            <span role="columnheader">Game</span>
             <span role="columnheader">Modpack</span>
             <span role="columnheader">Background</span>
           </div>
@@ -214,6 +239,33 @@ export default function ModpacksScreen() {
               </div>
 
               <div role="cell" className="ncd-admin-cell">
+                <span className={server.game ? 'ncd-admin-value' : 'ncd-admin-muted'}>
+                  {describeGameOverride(server.game) ?? 'Automatic'}
+                </span>
+                <span className="ncd-admin-meta">
+                  {server.game
+                    ? server.gameScope === 'egg'
+                      ? `Every ${server.egg ?? 'egg'} server`
+                      : 'This server only'
+                    : 'From the egg, then the Steam lookup'}
+                </span>
+                <span className="ncd-admin-actions">
+                  <button type="button" className="ncd-admin-btn" onClick={() => setGameFor(server)}>
+                    {server.game ? 'Change' : 'Set game'}
+                  </button>
+                  {server.game && (
+                    <button
+                      type="button"
+                      className="ncd-admin-btn ncd-admin-btn-quiet"
+                      onClick={() => void clearField(server, 'game')}
+                    >
+                      Clear
+                    </button>
+                  )}
+                </span>
+              </div>
+
+              <div role="cell" className="ncd-admin-cell">
                 <span className={server.art ? 'ncd-admin-value ncd-admin-value-url' : 'ncd-admin-muted'}>
                   {server.art ?? 'Preset'}
                 </span>
@@ -245,6 +297,23 @@ export default function ModpacksScreen() {
             if (await save(modpackFor, { modpack: hit.slug })) {
               toast.success(`${hit.title} saved for ${modpackFor.name}.`);
               setModpackFor(null);
+            }
+          }}
+        />
+      )}
+
+      {gameFor && (
+        <GameDialog
+          server={gameFor}
+          onClose={() => setGameFor(null)}
+          onSave={async (value, scope) => {
+            if (await save(gameFor, { game: value, gameScope: scope })) {
+              toast.success(
+                value ? `Game override saved for ${gameFor.name}.` : 'Game override cleared.'
+              );
+              setGameFor(null);
+              // One egg rule changes every row that uses that egg.
+              if (scope === 'egg') setReloadKey((count) => count + 1);
             }
           }}
         />
@@ -590,6 +659,115 @@ function PackDialog({
         </span>
         {directError && <p className="ncd-admin-error">{directError}</p>}
       </form>
+    </Dialog>
+  );
+}
+
+function GameDialog({
+  server,
+  onClose,
+  onSave,
+}: {
+  server: AdminServer;
+  onClose: () => void;
+  onSave: (value: string | null, scope: GameScope) => Promise<void>;
+}) {
+  const saved = server.game ? normalizeGameOverrideValue(server.game) : null;
+  const savedIsAppId = saved !== null && /^\d+$/.test(saved);
+  const [gameKey, setGameKey] = useState(saved !== null && !savedIsAppId ? saved : '');
+  const [appId, setAppId] = useState(savedIsAppId ? saved : '');
+  const [scope, setScope] = useState<GameScope>(server.gameScope ?? 'server');
+  const [saving, setSaving] = useState(false);
+
+  const trimmedApp = appId.trim();
+  const appIdValid = trimmedApp === '' || (/^\d{1,8}$/.test(trimmedApp) && Number(trimmedApp) > 0);
+  const value =
+    trimmedApp !== ''
+      ? appIdValid
+        ? trimmedApp
+        : null
+      : gameKey !== ''
+        ? gameKey
+        : null;
+  // Clearing always removes the entry this row actually uses, so the scope
+  // picker only applies while there is a value to save.
+  const clearing = value === null;
+  const dirty = value !== (server.game ?? null) || scope !== (server.gameScope ?? 'server');
+  const canSave = appIdValid && !saving && dirty;
+
+  return (
+    <Dialog title={`Game for ${server.name}`} onClose={onClose}>
+      <label className="ncd-admin-field">
+        <span>Game key</span>
+        <select
+          value={gameKey}
+          onChange={(event) => {
+            setGameKey(event.target.value);
+            if (event.target.value !== '') setAppId('');
+          }}
+        >
+          <option value="">Automatic detection</option>
+          {gameKeyOptions().map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      </label>
+
+      <label className="ncd-admin-field">
+        <span>Or Steam app id (art only)</span>
+        <input
+          type="text"
+          inputMode="numeric"
+          value={appId}
+          onChange={(event) => {
+            setAppId(event.target.value);
+            if (event.target.value.trim() !== '') setGameKey('');
+          }}
+          placeholder="730"
+        />
+      </label>
+
+      {!appIdValid && <p className="ncd-admin-error">A Steam app id is 1–8 digits, for example 730.</p>}
+
+      <label className="ncd-admin-field">
+        <span>Apply to</span>
+        <select
+          value={scope}
+          disabled={clearing}
+          onChange={(event) => setScope(event.target.value as GameScope)}
+        >
+          <option value="server">This server only</option>
+          <option value="egg" disabled={!server.egg}>
+            Every {server.egg ?? 'egg'} server
+          </option>
+        </select>
+      </label>
+
+      <p className="ncd-admin-muted">
+        A game key sets the label, glyph, palette and seeded cover. A Steam app id only adds key art, for titles the
+        catalogue does not know. Leave both empty to remove the override and use automatic detection. Saving for every
+        server with this egg writes one rule keyed by the egg name.
+      </p>
+
+      <div className="ncd-admin-dialog-actions">
+        <button type="button" className="ncd-admin-btn ncd-admin-btn-quiet" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="ncd-admin-btn ncd-admin-btn-primary"
+          disabled={!canSave}
+          onClick={() => {
+            setSaving(true);
+            const target = clearing ? (server.gameScope ?? 'server') : scope;
+            void onSave(value, target).finally(() => setSaving(false));
+          }}
+        >
+          {saving ? 'Saving…' : value === null ? 'Remove override' : 'Save game'}
+        </button>
+      </div>
     </Dialog>
   );
 }

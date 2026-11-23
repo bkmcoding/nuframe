@@ -155,5 +155,37 @@ describe('bannerParser', () => {
       expect(chain.some((candidate) => candidate.tier === 'steam')).toBe(false);
       expect(chain[chain.length - 1].tier).toBe('motif');
     });
+
+    it('covers newly catalogued Steam titles and still ends on our own cover', () => {
+      setNuCardsConfig({ artSource: 'steam' });
+      const dockerImage = 'ghcr.io/parkervcp/steamcmd:debian';
+      const identity = resolveEggIdentity('Factorio', dockerImage);
+      const chain = resolveArtChain({
+        uuid: 'abc',
+        eggName: 'Factorio',
+        dockerImage,
+        descriptionUrl: null,
+        identity,
+      });
+
+      expect(chain[0].tier).toBe('steam');
+      expect(chain[0].url).toContain('/apps/427520/header.jpg');
+      // Both hosts are offered so a CDN rename degrades instead of failing.
+      expect(chain.filter((candidate) => candidate.tier === 'steam')).toHaveLength(2);
+      // A broken Steam image advances once and lands on the seeded cover.
+      expect(chain[chain.length - 1].tier).toBe('motif');
+      expect(chain[chain.length - 1].url.startsWith('data:image/svg+xml')).toBe(true);
+    });
+
+    it('has no Steam tier for games with no store page, keeping our own art', () => {
+      setNuCardsConfig({ artSource: 'steam' });
+
+      for (const egg of ['Paper', 'PocketMine-MP', 'FiveM', 'UnknownCustomGame']) {
+        const identity = resolveEggIdentity(egg);
+        const chain = resolveArtChain({ uuid: 'abc', eggName: egg, descriptionUrl: null, identity });
+        expect(chain.some((candidate) => candidate.tier === 'steam')).toBe(false);
+        expect(chain[chain.length - 1].tier).toBe('motif');
+      }
+    });
   });
 });

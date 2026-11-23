@@ -676,7 +676,7 @@
 
 .ncd-admin-row {
   display: grid;
-  grid-template-columns: minmax(200px, 1.4fr) minmax(180px, 1fr) minmax(180px, 1fr);
+  grid-template-columns: minmax(190px, 1.3fr) minmax(150px, 0.9fr) minmax(160px, 1fr) minmax(160px, 1fr);
   gap: 16px;
   align-items: center;
   padding: 12px 16px;

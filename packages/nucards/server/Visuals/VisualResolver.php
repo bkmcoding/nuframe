@@ -27,7 +27,8 @@ final class VisualResolver
      */
     public function resolve(Server $server, VisualSettings $settings, bool $canReadPlugins): array
     {
-        $identity = GameIdentity::resolve($server);
+        $override = GameOverride::for($server, $settings);
+        $identity = GameIdentity::resolve($server, $override);
         $candidates = [];
         $seen = [];
 
@@ -50,8 +51,21 @@ final class VisualResolver
             $push($match[1], 'description');
         }
 
+        // Steam art is only ever a cached lookup: catalogue ids are local, and a
+        // discovered id was resolved by the warm command, never here.
+        // An explicit app id wins; otherwise a catalogue id, and only for an
+        // unidentified egg the id discovered by the warm command.
+        $steamAppId = $override?->steamAppId;
         if ($settings->hasArtSource('steam')) {
-            foreach (GameIdentity::steamHeaderUrls($identity['gameKey']) as $url) {
+            if ($steamAppId === null && $identity['gameKey'] === null) {
+                $steamAppId = SteamStore::cachedAppId((string) ($server->egg?->name ?? ''));
+            }
+
+            $steamUrls = $steamAppId !== null
+                ? GameIdentity::steamHeaderUrlsForAppId($steamAppId)
+                : GameIdentity::steamHeaderUrls($identity['gameKey']);
+
+            foreach ($steamUrls as $url) {
                 $push($url, 'steam');
             }
         }
@@ -102,12 +116,14 @@ final class VisualResolver
         $revision = hash('sha256', json_encode([
             'settings' => $settings->revision(),
             'uuid' => $server->uuid,
+            'name' => $server->name,
             'description' => $description,
             'image' => $server->image,
             'egg' => $server->egg?->name,
             'tags' => $server->tagSlugs(),
             'startup' => $server->startup,
             'modpack' => $project['revision'] ?? null,
+            'steam' => $steamAppId,
             'plugins' => $pluginIcons,
             'pluginPermission' => $canReadPlugins,
         ], JSON_THROW_ON_ERROR));

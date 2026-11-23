@@ -1,0 +1,95 @@
+{
+  "schemaVersion": 1,
+  "terms": [
+    { "input": "Sunkenland Dedicated Server", "expect": "sunkenland" },
+    { "input": "[Docker] Sunkenland", "expect": "sunkenland" },
+    { "input": "Sunkenland (Linux)", "expect": "sunkenland" },
+    { "input": "Sunkenland v1.2.3", "expect": "sunkenland" },
+    { "input": "Sunkenland SteamCMD", "expect": "sunkenland" },
+    { "input": "Vanilla Sunkenland", "expect": "sunkenland" },
+    { "input": "7 Days to Die", "expect": "7 days to die" },
+    { "input": "SteamCMD Server", "expect": null },
+    { "input": "v1.0", "expect": null },
+    { "input": "AB", "expect": null }
+  ],
+  "cases": [
+    {
+      "name": "one exact title wins",
+      "term": "Sunkenland",
+      "items": [{ "type": "app", "id": 2667530, "name": "Sunkenland" }],
+      "expect": 2667530
+    },
+    {
+      "name": "a packaging suffix in the egg name is ignored",
+      "term": "Sunkenland Dedicated Server",
+      "items": [{ "type": "app", "id": 2667530, "name": "Sunkenland" }],
+      "expect": 2667530
+    },
+    {
+      "name": "two titles containing every word are a tie and are rejected",
+      "term": "Sunkenland",
+      "items": [
+        { "type": "app", "id": 2667530, "name": "Sunkenland" },
+        { "type": "app", "id": 999001, "name": "Sunkenland Soundtrack" }
+      ],
+      "expect": null
+    },
+    {
+      "name": "a partial word is not a match",
+      "term": "Sunken",
+      "items": [{ "type": "app", "id": 2667530, "name": "Sunkenland" }],
+      "expect": null
+    },
+    {
+      "name": "different word boundaries are not a match",
+      "term": "Sunken Land",
+      "items": [{ "type": "app", "id": 2667530, "name": "Sunkenland" }],
+      "expect": null
+    },
+    {
+      "name": "non-app results never provide artwork",
+      "term": "Sunkenland",
+      "items": [{ "type": "bundle", "id": 123456, "name": "Sunkenland" }],
+      "expect": null
+    },
+    {
+      "name": "an empty result list is a miss",
+      "term": "Sunkenland",
+      "items": [],
+      "expect": null
+    },
+    {
+      "name": "a term shorter than three characters is never searched",
+      "term": "AB",
+      "items": [{ "type": "app", "id": 123456, "name": "AB" }],
+      "expect": null
+    },
+    {
+      "name": "the same app listed twice is still one match",
+      "term": "Sunkenland",
+      "items": [
+        { "type": "app", "id": 2667530, "name": "Sunkenland" },
+        { "type": "app", "id": 2667530, "name": "Sunkenland" }
+      ],
+      "expect": 2667530
+    },
+    {
+      "name": "an app whose id is not a positive integer is ignored",
+      "term": "Sunkenland",
+      "items": [{ "type": "app", "id": "2667530", "name": "Sunkenland" }],
+      "expect": null
+    },
+    {
+      "name": "case and punctuation in the title are normalized",
+      "term": "Garry's Mod",
+      "items": [{ "type": "app", "id": 4000, "name": "Garry's MOD" }],
+      "expect": 4000
+    },
+    {
+      "name": "packaging words in the term do not weaken the match",
+      "term": "Sunkenland Linux Server",
+      "items": [{ "type": "app", "id": 2667530, "name": "Sunkenland" }],
+      "expect": 2667530
+    }
+  ]
+}

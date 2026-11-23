@@ -5,12 +5,20 @@
  * without a browser or the Panel's SDK.
  */
 
+import { normalizeGameOverrideValue } from '../gameOverride';
+
+export type GameScope = 'server' | 'egg';
+
 export interface AdminServer {
   uuid: string;
   name: string;
   egg: string | null;
   modpack: string | null;
   art: string | null;
+  /** Effective game / Steam-app override for this row. */
+  game: string | null;
+  /** Where the override is stored, so Clear removes the right entry. */
+  gameScope: GameScope | null;
 }
 
 export interface ModpackHit {
@@ -55,6 +63,12 @@ export interface ModpackSearchOptions {
   sort?: ModpackSort;
   offset?: number;
   limit?: number;
+}
+
+/** A scope alone is not an override, so an unusable value clears it too. */
+function parseGameScope(value: Record<string, unknown>): GameScope | null {
+  if (normalizeGameOverrideValue(value.game) === null) return null;
+  return value.gameScope === 'server' || value.gameScope === 'egg' ? value.gameScope : null;
 }
 
 const MODPACK_REF = /^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/;
@@ -212,6 +226,8 @@ export function parseAdminServers(payload: unknown): AdminServer[] {
         egg: typeof value.egg === 'string' ? value.egg : null,
         modpack: isModpackRef(value.modpack) ? value.modpack.trim() : null,
         art: isHttpsImageUrl(value.art) ? value.art : null,
+        game: normalizeGameOverrideValue(value.game),
+        gameScope: parseGameScope(value),
       },
     ];
   });

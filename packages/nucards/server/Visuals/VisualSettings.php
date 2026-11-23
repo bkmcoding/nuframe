@@ -67,6 +67,34 @@ final readonly class VisualSettings
         return is_string($value) ? $value : null;
     }
 
+    /**
+     * Raw `game` override for a server: a UUID entry wins over an egg-name rule,
+     * and both keys are matched case-insensitively. Unparsed on purpose —
+     * GameOverride::parse() owns what a value may mean.
+     */
+    public function gameOverride(string $uuid, ?string $eggName): ?string
+    {
+        $normalised = [];
+        foreach ($this->map('game') as $key => $value) {
+            if (is_string($key)) {
+                $normalised[mb_strtolower(trim($key))] = $value;
+            }
+        }
+
+        $candidates = [mb_strtolower(trim($uuid))];
+        if ($eggName !== null) {
+            $candidates[] = mb_strtolower(trim($eggName));
+        }
+
+        foreach ($candidates as $key) {
+            if ($key !== '' && isset($normalised[$key]) && is_string($normalised[$key])) {
+                return $normalised[$key];
+            }
+        }
+
+        return null;
+    }
+
     /** @return array<string, mixed> */
     private function map(string $key): array
     {

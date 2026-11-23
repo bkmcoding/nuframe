@@ -13,33 +13,9 @@
  * contrast; the cover never competes with the server name.
  */
 
-interface Palette {
-  hue: number;
-  saturation: number;
-  lightness: number;
-}
+import { GENERIC_COVER, catalogEntry, type CoverFamily } from './gameCatalog';
 
-type Family = 'orbits' | 'terrain' | 'blocks' | 'threads';
 type Rng = () => number;
-
-const GAME_PALETTES: Readonly<Record<string, Palette>> = {
-  minecraft: { hue: 108, saturation: 34, lightness: 68 },
-  rust: { hue: 24, saturation: 42, lightness: 66 },
-  ark: { hue: 198, saturation: 38, lightness: 68 },
-  valheim: { hue: 264, saturation: 34, lightness: 72 },
-  palworld: { hue: 202, saturation: 38, lightness: 70 },
-  generic: { hue: 264, saturation: 18, lightness: 70 },
-};
-
-/** Games keep a recognisable composition family; the seed varies the details. */
-const FAMILIES: Readonly<Record<string, readonly Family[]>> = {
-  minecraft: ['blocks', 'blocks', 'orbits'],
-  rust: ['orbits', 'threads'],
-  ark: ['terrain', 'orbits'],
-  valheim: ['terrain', 'threads'],
-  palworld: ['blocks', 'orbits'],
-  generic: ['threads', 'terrain', 'blocks', 'orbits'],
-};
 
 /** FNV-1a, 32-bit. Small, stable and dependency-free. */
 export function hashSeed(value: string): number {
@@ -283,18 +259,44 @@ function threads(random: Rng, tint: string, alt: string): string {
   return markup;
 }
 
+interface CoverSeed {
+  key: string;
+  random: Rng;
+  palette: { hue: number; saturation: number; lightness: number };
+  hue: number;
+  altHue: number;
+}
+
+/**
+ * Shared seed contract. The first two draws are the accent hue, and NuNav
+ * mirrors this exact sequence (and palette table) to tint its row wash with the
+ * colour of the card's cover — change either side and the parity test fails.
+ */
+function startCover(seed: string, gameKey: string | null): CoverSeed {
+  const entry = catalogEntry(gameKey);
+  const key = entry ? (gameKey as string) : 'generic';
+  const palette = entry ?? GENERIC_COVER;
+  const random = mulberry32(hashSeed(`${seed}|${key}|nucards-cover-v2`));
+
+  const hue = palette.hue + between(random, -14, 14);
+  const altHue = hue + between(random, 30, 64);
+
+  return { key, random, palette, hue, altHue };
+}
+
+/** The card cover's accent hue, exposed for consumers that cannot draw the SVG. */
+export function coverAccent(seed: string, gameKey: string | null): { hue: number; altHue: number } {
+  const { hue, altHue } = startCover(seed, gameKey);
+  return { hue, altHue };
+}
+
 /**
  * A complete cover for one server. `seed` should be the server UUID; the game
  * key selects the palette/family, and the seed varies hue, focal point,
  * heights, ribbon paths and accent placement.
  */
 export function coverFor(seed: string, gameKey: string | null): string {
-  const key = gameKey && GAME_PALETTES[gameKey] ? gameKey : 'generic';
-  const palette = GAME_PALETTES[key];
-  const random = mulberry32(hashSeed(`${seed}|${key}|nucards-cover-v2`));
-
-  const hue = palette.hue + between(random, -14, 14);
-  const altHue = hue + between(random, 30, 64);
+  const { random, palette, hue, altHue } = startCover(seed, gameKey);
   const base = hsl(hue, between(random, 14, 20), between(random, 10, 13.5));
   const tint = hsl(hue, palette.saturation, palette.lightness);
   const alt = hsl(altHue, palette.saturation * 0.8, palette.lightness - 4);
@@ -304,7 +306,7 @@ export function coverFor(seed: string, gameKey: string | null): string {
   const focalRadius = between(random, 0.7, 1.05);
   const glowOpacity = between(random, 0.38, 0.5);
 
-  const families = FAMILIES[key] ?? FAMILIES.generic;
+  const families: readonly CoverFamily[] = catalogEntry(gameKey)?.families ?? GENERIC_COVER.families;
   const family = families[Math.floor(random() * families.length)] ?? 'threads';
   const sky = celestial(random, tint, alt);
   const inner =

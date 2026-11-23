@@ -12,15 +12,18 @@
  */
 
 import { ART_SOURCES, matchGameKey, steamAppId, steamHeaderUrls, type ArtSource } from './gameArt';
+import { GAME_CATALOG, catalogEntry, type BackgroundPreset, type GlyphKey } from './gameCatalog';
+import { resolveGameOverride } from './gameOverride';
 import { coverFor } from './patterns';
 import { matchModpack } from './modpackSlugs';
 import { isPrivateHost, normalizeHost, parseModpackTag, parsePlayersTag } from './tags';
+
+export type { BackgroundPreset, GlyphKey } from './gameCatalog';
 
 export const TONES = ['rosy', 'ebony', 'taupe', 'indigo', 'lavender'] as const;
 export const BACKGROUND_PRESETS = ['wash', 'grid', 'weave', 'glow', 'none'] as const;
 
 export type Tone = (typeof TONES)[number];
-export type BackgroundPreset = (typeof BACKGROUND_PRESETS)[number];
 
 export type ArtTier = 'bridge' | 'config' | 'egg' | 'description' | 'steam' | 'motif';
 
@@ -34,6 +37,7 @@ export interface NuCardsConfig {
   artSource?: unknown;
   art?: unknown;
   artByEgg?: unknown;
+  game?: unknown;
   modpack?: unknown;
   detectByName?: unknown;
   playersProvider?: unknown;
@@ -224,7 +228,6 @@ function readMap(value: unknown): Record<string, unknown> {
    Egg identity — eyebrow label, glyph and preset hint.
    ------------------------------------------------------------ */
 
-export type GlyphKey = 'gamepad' | 'flame' | 'boxes' | 'leaf' | 'sparkles' | 'server';
 
 export interface EggIdentity {
   label: string;
@@ -233,24 +236,12 @@ export interface EggIdentity {
   gameKey: string | null;
 }
 
-const IDENTITY_BY_GAME: Readonly<Record<string, Omit<EggIdentity, 'gameKey'>>> = {
-  minecraft: { label: 'Minecraft', preset: 'grid', glyph: 'gamepad' },
-  rust: { label: 'Rust', preset: 'glow', glyph: 'flame' },
-  ark: { label: 'ARK', preset: 'weave', glyph: 'boxes' },
-  valheim: { label: 'Valheim', preset: 'weave', glyph: 'leaf' },
-  palworld: { label: 'Palworld', preset: 'wash', glyph: 'sparkles' },
-  '7dtd': { label: '7 Days to Die', preset: 'weave', glyph: 'boxes' },
-  terraria: { label: 'Terraria', preset: 'grid', glyph: 'sparkles' },
-  gmod: { label: 'Garry’s Mod', preset: 'wash', glyph: 'gamepad' },
-  zomboid: { label: 'Project Zomboid', preset: 'weave', glyph: 'boxes' },
-  dayz: { label: 'DayZ', preset: 'glow', glyph: 'boxes' },
-  satisfactory: { label: 'Satisfactory', preset: 'grid', glyph: 'boxes' },
-  squad: { label: 'Squad', preset: 'weave', glyph: 'gamepad' },
-  cs2: { label: 'Counter-Strike 2', preset: 'glow', glyph: 'gamepad' },
-  conan: { label: 'Conan Exiles', preset: 'weave', glyph: 'boxes' },
-  forest: { label: 'The Forest', preset: 'weave', glyph: 'leaf' },
-  vrising: { label: 'V Rising', preset: 'glow', glyph: 'sparkles' },
-};
+const IDENTITY_BY_GAME: Readonly<Record<string, Omit<EggIdentity, 'gameKey'>>> = Object.fromEntries(
+  GAME_CATALOG.map((entry) => [
+    entry.key,
+    { label: entry.label, preset: entry.preset, glyph: entry.glyph },
+  ])
+);
 
 const FALLBACK_IDENTITY: Omit<EggIdentity, 'gameKey'> = {
   label: 'Server',
@@ -262,8 +253,19 @@ export function resolveEggIdentity(
   eggName?: string,
   dockerImage?: string,
   eggTags?: readonly string[] | string,
-  invocation?: string
+  invocation?: string,
+  uuid?: string
 ): EggIdentity {
+  // An explicit admin override wins over every detection rule, and supplies its
+  // own label, glyph, palette and background preset.
+  const override = resolveGameOverride(config, uuid, eggName);
+  if (override?.gameKey) {
+    const entry = catalogEntry(override.gameKey);
+    if (entry) {
+      return { label: entry.label, preset: entry.preset, glyph: entry.glyph, gameKey: entry.key };
+    }
+  }
+
   const tags = Array.isArray(eggTags) ? eggTags.join(' ') : eggTags;
   const extra = [tags, invocation].filter(Boolean).join(' ');
   const gameKey = matchGameKey(eggName, dockerImage, extra);
@@ -309,9 +311,11 @@ export function resolveArtChain(input: ArtChainInput): ArtCandidate[] {
 
   push(asHttpsUrl(input.descriptionUrl), 'description');
 
-  // Steam is opt-in: one of the tiers that makes a third-party request.
-  if (resolveArtSources().includes('steam') && input.identity.gameKey) {
-    const appId = steamAppId(input.identity.gameKey);
+  // Steam is opt-in: one of the tiers that makes a third-party request. An
+  // admin override app id wins over the catalogue id for the detected game.
+  if (resolveArtSources().includes('steam')) {
+    const override = resolveGameOverride(config, input.uuid, input.eggName);
+    const appId = override?.steamAppId ?? (input.identity.gameKey ? steamAppId(input.identity.gameKey) : null);
     if (appId) {
       // Both hosts are pushed so a Steam host rename degrades instead of failing.
       for (const url of steamHeaderUrls(appId)) push(url, 'steam');

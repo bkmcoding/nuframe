@@ -225,13 +225,25 @@ describe('parseAdminServers', () => {
       data: [
         { uuid: 'u1', name: 'Survival', egg: 'Paper', modpack: 'prominence-2-fabric', art: 'https://x.test/a.png' },
         { uuid: 'u2', name: 'Packs', modpack: 'has space', art: 'http://x.test/a.png' },
+        { uuid: 'u3', name: 'Rust', egg: 'Rust', game: 'steam:252490', gameScope: 'egg' },
+        { uuid: 'u4', name: 'Typo', game: 'nope', gameScope: 'server' },
         { uuid: 3, name: 'bad' },
       ],
     });
 
     expect(rows).toEqual([
-      { uuid: 'u1', name: 'Survival', egg: 'Paper', modpack: 'prominence-2-fabric', art: 'https://x.test/a.png' },
-      { uuid: 'u2', name: 'Packs', egg: null, modpack: null, art: null },
+      {
+        uuid: 'u1',
+        name: 'Survival',
+        egg: 'Paper',
+        modpack: 'prominence-2-fabric',
+        art: 'https://x.test/a.png',
+        game: null,
+        gameScope: null,
+      },
+      { uuid: 'u2', name: 'Packs', egg: null, modpack: null, art: null, game: null, gameScope: null },
+      { uuid: 'u3', name: 'Rust', egg: 'Rust', modpack: null, art: null, game: '252490', gameScope: 'egg' },
+      { uuid: 'u4', name: 'Typo', egg: null, modpack: null, art: null, game: null, gameScope: null },
     ]);
   });
 

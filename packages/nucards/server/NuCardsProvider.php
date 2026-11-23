@@ -74,6 +74,7 @@ class NuCardsProvider extends ExtensionProvider
 
             $this->jsonMap('art', 'Custom backgrounds', 'Server UUID => https image URL. The NuCards admin page edits this map.'),
             $this->jsonMap('artByEgg', 'Backgrounds by game', 'Game key => https image URL, used when a server has no URL of its own.'),
+            $this->jsonMap('game', 'Game overrides', 'Server UUID or egg name => catalogue game key (e.g. minecraft) or Steam app id (730, or steam:730). A UUID entry wins over an egg-name rule. The NuCards admin page edits this map.'),
             $this->jsonMap('modpack', 'Modrinth modpacks', 'Server UUID => Modrinth slug or 8-character project id. The NuCards admin page edits this map.'),
             $this->jsonMap('playersHosts', 'Player count hosts', 'Server UUID => host:port for the external player count lookup.'),
 

@@ -6,13 +6,16 @@ namespace NuCards\Http\Controllers;
 
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Validation\ValidationException;
+use NuCards\Visuals\GameOverride;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Services\Extensions\ExtensionSettings;
 
 /**
- * Reads and writes the two maps the NuCards admin page manages:
- * `modpack` (server UUID => Modrinth slug/id) and `art` (server UUID => URL).
+ * Reads and writes the maps the NuCards admin page manages: `modpack`
+ * (server UUID => Modrinth slug/id), `art` (server UUID => URL) and `game`
+ * (server UUID or egg name => catalogue game key or Steam app id).
  *
  * Both live in the extension settings store, which is the same store the
  * frontend settings definition reads, so a saved value reaches every card on
@@ -45,15 +48,27 @@ class ArtworkController extends Controller
         $values = $settings->all();
         $modpacks = $this->map($values['modpack'] ?? '{}');
         $art = $this->map($values['art'] ?? '{}');
+        $games = $this->normalisedMap($values['game'] ?? '{}');
 
         return new JsonResponse([
-            'data' => $servers->map(static fn (Server $server): array => [
-                'uuid' => $server->uuid,
-                'name' => $server->name,
-                'egg' => $server->egg?->name,
-                'modpack' => $modpacks[$server->uuid] ?? null,
-                'art' => $art[$server->uuid] ?? null,
-            ])->values(),
+            'data' => $servers->map(static function (Server $server) use ($modpacks, $art, $games): array {
+                $eggName = (string) ($server->egg?->name ?? '');
+                $eggKey = mb_strtolower(trim($eggName));
+
+                $uuidValue = $games[mb_strtolower($server->uuid)] ?? null;
+                $eggValue = $eggKey !== '' ? ($games[$eggKey] ?? null) : null;
+                $game = is_string($uuidValue) ? $uuidValue : (is_string($eggValue) ? $eggValue : null);
+
+                return [
+                    'uuid' => $server->uuid,
+                    'name' => $server->name,
+                    'egg' => $server->egg?->name,
+                    'modpack' => $modpacks[$server->uuid] ?? null,
+                    'art' => $art[$server->uuid] ?? null,
+                    'game' => $game,
+                    'gameScope' => $game === null ? null : (is_string($uuidValue) ? 'server' : 'egg'),
+                ];
+            })->values(),
         ]);
     }
 
@@ -62,6 +77,18 @@ class ArtworkController extends Controller
         $data = $request->validate([
             'modpack' => ['sometimes', 'nullable', 'string', 'max:64', 'alpha_dash:ascii'],
             'art' => ['sometimes', 'nullable', 'string', 'max:2048', 'url:https'],
+            'game' => [
+                'sometimes',
+                'nullable',
+                'string',
+                'max:64',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (GameOverride::parse($value) === null) {
+                        $fail('Use a catalogue game key, a Steam app id such as 730, or steam:730.');
+                    }
+                },
+            ],
+            'gameScope' => ['sometimes', 'string', 'in:server,egg'],
         ]);
 
         $settings = $this->settings();
@@ -72,6 +99,24 @@ class ArtworkController extends Controller
 
         if (array_key_exists('art', $data)) {
             $this->writeEntry($settings, 'art', $server->uuid, $data['art']);
+        }
+
+        if (array_key_exists('game', $data)) {
+            $scope = $data['gameScope'] ?? 'server';
+            $eggName = (string) ($server->egg?->name ?? '');
+
+            if ($scope === 'egg' && $eggName === '') {
+                throw ValidationException::withMessages([
+                    'game' => 'This server has no egg name to scope an override to.',
+                ]);
+            }
+
+            $override = GameOverride::parse($data['game']);
+            $mapKey = $scope === 'egg' ? mb_strtolower(trim($eggName)) : $server->uuid;
+            $this->writeEntry($settings, 'game', $mapKey, $override?->toStorageValue());
+
+            $data['game'] = $override?->toStorageValue();
+            $data['gameScope'] = $override === null ? null : $scope;
         }
 
         // Echo exactly the fields that changed; the page patches its own row.
@@ -106,14 +151,27 @@ class ArtworkController extends Controller
         return is_array($value) && ! array_is_list($value) ? $value : [];
     }
 
-    private function writeEntry(ExtensionSettings $settings, string $key, string $uuid, ?string $value): void
+    /** @return array<string, mixed> */
+    private function normalisedMap(mixed $value): array
+    {
+        $normalised = [];
+        foreach ($this->map($value) as $key => $entry) {
+            if (is_string($key)) {
+                $normalised[mb_strtolower(trim($key))] = $entry;
+            }
+        }
+
+        return $normalised;
+    }
+
+    private function writeEntry(ExtensionSettings $settings, string $key, string $mapKey, ?string $value): void
     {
         $map = $this->map($settings->get($key, '{}'));
 
         if ($value === null) {
-            unset($map[$uuid]);
+            unset($map[$mapKey]);
         } else {
-            $map[$uuid] = $value;
+            $map[$mapKey] = $value;
         }
 
         // The setting is one JSON text value, so the whole map is rewritten.

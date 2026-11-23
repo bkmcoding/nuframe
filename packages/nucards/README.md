@@ -17,6 +17,7 @@ Part of the **NuPanel Modular Extension Suite**.
 - **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
 - **Standalone fallbacks**: fully operational whether installed independently or alongside the active `NuFrame` theme.
 - **Admin artwork page**: **Admin → NuCards** searches Modrinth with loader/version filters, sorting and load-more, then attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs. Rows without a pack are marked **No pack linked** instead of pretending a lookup is configured.
+- **Game overrides**: point one server, or every server with a given egg, at a catalogue game key or a Steam app id from the same admin table — the answer for renamed, private or repackaged eggs.
 - **Shared visuals bridge**: publishes a versioned visual store and one batched, cache-first endpoint for NuNav. NuNav can show matching icons and backgrounds without importing NuCards or making its own endpoint request.
 
 ---
@@ -40,8 +41,9 @@ The settings are declared by the extension's PHP provider and appear in **Admin 
 
 ### Admin → NuCards
 
-`/panel/nucards` lists every server with a filter by name, UUID or egg. Each row has two independent actions:
+`/panel/nucards` lists every server with a filter by name, UUID or egg. Each row has three independent actions:
 
+- **Set game** stores a `game` entry for this server, or for every server using its egg, as a catalogue game key (which sets label, glyph, palette and cover) or a Steam app id (which adds key art only). **Clear** removes the entry. See [`game` — override the detected game](#game--override-the-detected-game).
 - **Choose pack** searches Modrinth modpacks live and stores the chosen slug in `modpack[<uuid>]`. The picker returns 20 results at a time with **Load more**, and filters by loader and Minecraft version with relevance/downloads/follows/newest/updated sorting. This is the reliable answer for packs that were installed by hand (dropped in by zip/Java), where no egg or file name identifies them. When search cannot find a renamed pack, the dialog also accepts a Modrinth slug, project id, or a pasted `https://modrinth.com/modpack/…` URL; the project is confirmed before saving so a typo cannot be stored.
 - **Set URL** stores an `https://` image in `art[<uuid>]`, previewed before saving, and **Remove** clears it.
 
@@ -78,7 +80,31 @@ All URLs must be `https://`. `http://`, `data:` and relative URLs are ignored.
 Enabling it fetches `header.jpg` from Valve's CDN for supported games, which reveals your panel viewers' IP addresses to Valve. Two practical limits:
 
 - **CSP**: if the panel's `img-src` policy blocks `shared.fastly.steamstatic.com`, the cards silently fall back to their seeded covers. Nothing breaks, you just get the bundled art.
-- **Coverage**: only titles that exist on Steam have key art — Rust, ARK, Valheim, Palworld, 7 Days to Die, Terraria, Garry's Mod, Project Zomboid, DayZ, Satisfactory, Squad, Counter-Strike 2, Conan Exiles, The Forest, V Rising. Minecraft (Paper, Fabric, Forge, Vanilla), Node.js and Python servers use their seeded covers or your own URLs.
+- **Coverage**: Steam publishes wide key art only — a 460×215 `header.jpg` and a wide wordmark logo, never a square icon — so Steam can back a card's background but can never fill its 34px identity tile. The catalogue below supplies key art for 33 titles (Rust, ARK, Valheim, Palworld, 7 Days to Die, Terraria, Garry's Mod, Project Zomboid, DayZ, Satisfactory, Squad, Counter-Strike 2, Conan Exiles, The Forest, V Rising, Team Fortress 2, Left 4 Dead 2, Unturned, Arma 3, Space Engineers, Barotrauma, Factorio, RimWorld, Don't Starve Together, Starbound, Astroneer, No Man's Sky, Enshrouded, Grounded, Icarus, Eco, Stationeers, Core Keeper). Everything else keeps our own generated art — see [Game identity and our own artwork](#game-identity-and-our-own-artwork).
+
+### Game identity and our own artwork
+
+One catalogue (`src/client/gameCatalog.ts`, mirrored for the backend in `server/Visuals/GameIdentity.php`) is matched against the egg name, Docker image, egg tags, startup command and server name. It drives four things that therefore always agree:
+
+- the eyebrow label (`Minecraft`, `Factorio`, `FiveM`, …) and its glyph (`gamepad`, `flame`, `boxes`, `leaf`, `sparkles`, `server`);
+- the Steam app id used by the `steam` art source;
+- the seeded cover's palette hue and composition family;
+- the identity the shared bridge gives NuNav.
+
+38 games are catalogued. Games with no Steam store page — Minecraft, Minecraft Bedrock, FiveM, RedM, Vintage Story — still get their own palette, composition family and glyph, so their cards never fall back to the generic aurora. Egg names outside the catalogue stay on the neutral `server` glyph, the generic cover and the label `Server` rather than guessing a game.
+
+Because Steam has no square icon, the card's identity tile is our own: a linked Modrinth pack icon when one exists, otherwise the catalogue glyph. The same glyph and a wash in the seeded cover's hue are what NuNav draws for the matching row, so the two surfaces agree with no extra request.
+
+The catalogue is mirrored in PHP; `tests/gameCatalog.parity.test.ts` fails if the two copies drift in key, order, pattern, label, glyph or app id.
+
+**Eggs outside the catalogue.** While `artSource` includes `steam`, `php artisan nucards:visuals:warm` asks Valve's keyless store search for an egg the catalogue cannot identify, so uncommon titles still get key art without a code change. Acceptance is strict, because a wrong app id paints the wrong game on a card:
+
+- every meaningful word of the cleaned egg name must appear as a whole word in the result title, so `Sunken` never matches `Sunkenland`;
+- packaging words (`dedicated`, `server`, `steamcmd`, `linux`, `docker`, …), bracketed qualifiers and version tokens are removed before searching;
+- only `type: app` results with a positive integer id count, and **exactly one** may match — zero results or a tie is a miss, never a guess;
+- terms shorter than three characters are never searched.
+
+A hit is cached for 30 days and a miss for one day, so a fleet running the same egg costs one request. The dashboard never waits on Valve: the endpoint only reads the cache. Nothing is fetched unless `steam` is enabled, no API key exists to leak, and the search sends the egg name — not viewer IPs or server addresses — from your panel server to `store.steampowered.com`. `--force` repeats the search. The matcher's fixtures live in `server/Visuals/fixtures/steam-search.json`; `npm run verify:steam-fixtures` executes them on a host with PHP 8.3 and reports a skip where PHP is unavailable.
 
 ### `art` — one image for one server
 
@@ -94,6 +120,31 @@ Maps a server UUID to an image URL. Use this when a specific community server ne
 
 Find the UUID in the panel URL when viewing the server, or with `php artisan p:server:list`.
 
+### `game` — override the detected game
+
+Maps a **server UUID or egg name** to a catalogue game key, or to a Steam app id. Use it when the egg name says nothing useful: a provider-renamed egg, a private build, a repackaged server.
+
+```json
+{
+  "game": {
+    "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": "factorio",
+    "Paper": "minecraft",
+    "7 Days to Die": "251570"
+  }
+}
+```
+
+| Value | Effect |
+|---|---|
+| `factorio` (any catalogue key) | Sets the label, glyph, palette, seeded cover and the catalogue's Steam art |
+| `730` or `steam:730` | Adds Steam key art only; the label stays whatever detection produced |
+
+A server UUID entry wins over an egg-name rule. Keys and values are case-insensitive, unknown game keys and non-positive ids are rejected by the admin API and ignored by the card — never guessed. An override replaces automatic detection completely, and a Steam app id override replaces the catalogue id.
+
+**Admin → NuCards** has a **Game** column that writes this map: pick a game from the catalogue or type an app id, then choose *This server only* or *Every <egg> server*. *Clear* removes the entry. The map is also a normal settings textarea in **Admin → Extensions → NuCards**, which is the bulk path.
+
+An override also stops the warm command from searching Valve's store for that server: an explicit choice is not second-guessed.
+
 ### `artByEgg` — one image for a whole game
 
 Maps a game key to an image URL, applied to every server whose egg matches. Useful when you host many servers of the same game and want consistent branding.
@@ -107,7 +158,7 @@ Maps a game key to an image URL, applied to every server whose egg matches. Usef
 }
 ```
 
-Valid game keys: `minecraft`, `rust`, `ark`, `valheim`, `palworld`, `7dtd`, `terraria`, `gmod`, `zomboid`, `dayz`, `satisfactory`, `squad`, `cs2`, `conan`, `forest`, `vrising`.
+Valid game keys: `rust`, `ark`, `valheim`, `palworld`, `7dtd`, `terraria`, `gmod`, `zomboid`, `dayz`, `satisfactory`, `squad`, `cs2`, `conan`, `forest`, `vrising`, `tf2`, `l4d2`, `unturned`, `arma3`, `spaceengineers`, `barotrauma`, `factorio`, `rimworld`, `dst`, `starbound`, `astroneer`, `nomanssky`, `enshrouded`, `grounded`, `icarus`, `eco`, `stationeers`, `corekeeper`, `vintagestory`, `fivem`, `redm`, `bedrock`, `minecraft`.
 
 Per-server `art` always wins over `artByEgg`. Both are matched case-insensitively against the egg name, Docker image, egg tags and startup invocation, so a `Paper` egg resolves to `minecraft` and SteamCMD games work without an egg name being exposed by the list API.
 
@@ -324,8 +375,10 @@ For each selected server the command:
 
 1. resolves a configured or auto-detected Modrinth modpack, when present, and
    caches its project metadata (icon, gallery image and title);
-2. reads `.nucards/plugins.json` through Wings, if present; and
-3. resolves the manifest's SHA-512 hashes through Modrinth and caches up to
+2. when the egg is not in the game catalogue and `steam` is enabled, searches
+   Valve's store for one unambiguous app id and caches the hit or miss;
+3. reads `.nucards/plugins.json` through Wings, if present; and
+4. resolves the manifest's SHA-512 hashes through Modrinth and caches up to
    eight verified plugin icons.
 
 Run it after changing a pack mapping, installing or updating plugins, or writing
