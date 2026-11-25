@@ -16,19 +16,11 @@
  * Vintage Story — fall through to the seeded cover.
  */
 
-import { catalogEntry, matchCatalogGameKey } from './gameCatalog';
+import { catalogEntry } from './gameCatalog';
 
 export type ArtSource = 'preset' | 'steam' | 'modrinth';
 
 export const ART_SOURCES: readonly ArtSource[] = ['preset', 'steam', 'modrinth'];
-
-/**
- * Egg, image, tag, startup and name text → stable game key, using the one
- * catalogue in `gameCatalog.ts`.
- */
-export function matchGameKey(eggName?: string, dockerImage?: string, extra?: string): string | null {
-  return matchCatalogGameKey([eggName, dockerImage, extra].filter(Boolean).join(' '));
-}
 
 export function steamAppId(gameKey: string | null): number | null {
   if (!gameKey) return null;

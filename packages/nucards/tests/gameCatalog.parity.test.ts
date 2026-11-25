@@ -33,20 +33,28 @@ function patternBody(raw: string): string {
 }
 
 const PATTERN_RE =
-  /'key'\s*=>\s*'([a-z0-9]+)'\s*,\s*'pattern'\s*=>\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")/g;
+  /'key'\s*=>\s*'([a-z0-9]+)'\s*,\s*'pattern'\s*=>\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")(?:\s*,\s*'exclude'\s*=>\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"))?/g;
 const IDENTITY_RE =
   /'([a-z0-9]+)'\s*=>\s*\['label'\s*=>\s*'([^']*)'\s*,\s*'glyph'\s*=>\s*'([a-z]+)'\]/g;
 const APP_ID_RE = /'([a-z0-9]+)'\s*=>\s*(\d+)/g;
 
 describe('GameIdentity.php mirrors the TypeScript catalogue', () => {
-  it('matches every pattern, in the same order', () => {
-    const phpPatterns = Array.from(section('PATTERNS').matchAll(PATTERN_RE)).map((match) => ({
-      key: match[1],
-      pattern: patternBody(match[2] ?? match[3]),
-    }));
+  it('matches every pattern and exclusion, in the same order', () => {
+    const phpPatterns = Array.from(section('PATTERNS').matchAll(PATTERN_RE)).map((match) => {
+      const exclude = match[4] ?? match[5];
+      return {
+        key: match[1],
+        pattern: patternBody(match[2] ?? match[3]),
+        exclude: exclude === undefined ? null : patternBody(exclude),
+      };
+    });
 
     expect(phpPatterns).toEqual(
-      GAME_CATALOG.map((entry) => ({ key: entry.key, pattern: entry.pattern }))
+      GAME_CATALOG.map((entry) => ({
+        key: entry.key,
+        pattern: entry.pattern,
+        exclude: entry.exclude ?? null,
+      }))
     );
   });
 

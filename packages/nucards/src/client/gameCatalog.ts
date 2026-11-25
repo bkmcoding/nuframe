@@ -7,9 +7,16 @@
  * glyphs and app ids in `server/Visuals/GameIdentity.php`;
  * `tests/gameCatalog.parity.test.ts` fails when the two copies differ.
  *
- * Order matters: first match wins, and Minecraft (with Bedrock just ahead of
- * it) is last so a SteamCMD game running on a shared Java image is not
- * swallowed by it.
+ * Detection weighs fields instead of trusting one. The egg name and the
+ * startup invocation (which holds the executable) are strong evidence; the
+ * Docker image, tags and server name only rank candidates, so `yolks:java`
+ * cannot turn every Java egg into Minecraft on its own. The highest score
+ * wins, ties break on catalogue order, and Minecraft (with Bedrock just ahead
+ * of it) is last so a SteamCMD game on a shared Java image still wins.
+ *
+ * An entry may carry `exclude`, a regex source that vetoes it when it matches
+ * the whole haystack. Minecraft uses it for near-misses that would otherwise
+ * read as Minecraft: Forgejo ("forge") and Vanilla WoW ("vanilla").
  *
  * Short or ambiguous alternatives must be boundary-anchored (`\bredm\b`, not
  * `redm`), because they are matched against free-form text. A bare `redm`
@@ -39,6 +46,8 @@ export interface GameCatalogEntry {
   preset: BackgroundPreset;
   /** Case-insensitive regex source, without delimiters. */
   pattern: string;
+  /** Case-insensitive regex source that vetoes this entry when it matches. */
+  exclude?: string;
   /** Seeded-cover palette. */
   hue: number;
   saturation: number;
@@ -496,6 +505,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     preset: 'grid',
     pattern:
       'paper|spigot|bukkit|purpur|fabric|forge|quilt|neoforge|bungee|velocity|minecraft|vanilla|yolks:java|games:minecraft|pufferfish|itzg',
+    exclude: 'forgejo|gitea|vanilla wow',
     hue: 108,
     saturation: 34,
     lightness: 68,
@@ -517,19 +527,78 @@ export function catalogEntry(key: string | null | undefined): GameCatalogEntry |
   return key ? ENTRIES_BY_KEY.get(key) : undefined;
 }
 
+/** The fields detection weighs; only `egg` and `startup` may identify a game. */
+export interface CatalogueFields {
+  egg?: string;
+  image?: string;
+  tags?: string;
+  startup?: string;
+  name?: string;
+}
+
+export interface CatalogueMatch {
+  key: string;
+  pattern: string;
+  score: number;
+}
+
+/** Strong evidence identifies; weak evidence only separates candidates. */
+const FIELD_WEIGHTS = { egg: 3, startup: 2, image: 1, tags: 1, name: 1 } as const;
+type FieldName = keyof typeof FIELD_WEIGHTS;
+const FIELD_ORDER: readonly FieldName[] = ['egg', 'startup', 'image', 'tags', 'name'];
+
+// Egg names are typed by humans: "Garry’s Mod" carries U+2019 while the
+// patterns spell an ASCII apostrophe.
+function normalizeField(value: string | undefined): string {
+  return (value ?? '').replace(/\u2019/g, "'").trim();
+}
+
 const MATCHERS = GAME_CATALOG.map((entry) => ({
   key: entry.key,
+  pattern: entry.pattern,
   match: new RegExp(entry.pattern, 'i'),
+  exclude: entry.exclude ? new RegExp(entry.exclude, 'i') : null,
 }));
 
-/** First matching key wins; an unknown or empty haystack stays unidentified. */
-export function matchCatalogGameKey(haystack: string): string | null {
-  // Egg names are typed by humans: "Garry’s Mod" carries U+2019 while the
-  // patterns spell an ASCII apostrophe.
-  const normalized = haystack.replace(/\u2019/g, "'");
-  if (!normalized.trim()) return null;
-  for (const matcher of MATCHERS) {
-    if (matcher.match.test(normalized)) return matcher.key;
+/**
+ * Highest score wins; a tie keeps the earlier catalogue entry. An entry is only
+ * a candidate when the egg name or startup matches, so an image or a tag alone
+ * never identifies a game.
+ */
+export function matchCatalogGameEntry(fields: CatalogueFields): CatalogueMatch | null {
+  const values: Record<FieldName, string> = {
+    egg: normalizeField(fields.egg),
+    image: normalizeField(fields.image),
+    tags: normalizeField(fields.tags),
+    startup: normalizeField(fields.startup),
+    name: normalizeField(fields.name),
+  };
+
+  const haystack = FIELD_ORDER.map((field) => values[field])
+    .filter(Boolean)
+    .join(' ');
+  if (!haystack) return null;
+
+  let best: CatalogueMatch | null = null;
+  for (const entry of MATCHERS) {
+    if (entry.exclude?.test(haystack)) continue;
+
+    let score = 0;
+    let strong = false;
+    for (const field of FIELD_ORDER) {
+      if (!values[field] || !entry.match.test(values[field])) continue;
+      score += FIELD_WEIGHTS[field];
+      if (field === 'egg' || field === 'startup') strong = true;
+    }
+    if (!strong) continue;
+    if (!best || score > best.score) {
+      best = { key: entry.key, pattern: entry.pattern, score };
+    }
   }
-  return null;
+  return best;
+}
+
+/** The winning key, or null when nothing matched strong evidence. */
+export function matchCatalogGameKey(fields: CatalogueFields): string | null {
+  return matchCatalogGameEntry(fields)?.key ?? null;
 }

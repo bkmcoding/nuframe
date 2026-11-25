@@ -47,19 +47,29 @@ describe('bannerParser', () => {
   });
 
   describe('resolveEggIdentity', () => {
-    it('resolves Minecraft for Paper, Fabric, Forge and java yolks', () => {
+    it('resolves Minecraft from the egg name or startup, never from a java image alone', () => {
       for (const egg of ['Paper', 'Fabric', 'Forge', 'Minecraft Java']) {
         const identity = resolveEggIdentity(egg);
         expect(identity.label).toBe('Minecraft');
         expect(identity.gameKey).toBe('minecraft');
         expect(identity.preset).toBe('grid');
       }
-      expect(resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/yolks:java_17').gameKey).toBe('minecraft');
+      // `yolks:java` is weak evidence: on its own it must not make a Java egg Minecraft.
+      expect(resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/yolks:java_17').gameKey).toBeNull();
+      expect(
+        resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/yolks:java_17', [], 'java -jar app.jar')
+          .gameKey
+      ).toBeNull();
     });
 
     it('resolves Rust', () => {
       expect(resolveEggIdentity('Rust').label).toBe('Rust');
-      expect(resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/games:rust').gameKey).toBe('rust');
+      // A game image is weak evidence; the startup executable confirms it.
+      expect(resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/games:rust').gameKey).toBeNull();
+      expect(
+        resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/games:rust', [], './RustDedicated')
+          .gameKey
+      ).toBe('rust');
     });
 
     it('resolves ARK', () => {
@@ -72,16 +82,17 @@ describe('bannerParser', () => {
       expect(resolveEggIdentity('Palworld').gameKey).toBe('palworld');
     });
 
-    it('uses egg tags and the startup invocation when the list API has no egg name', () => {
+    it('uses the startup invocation when the list API has no egg name', () => {
       const steamImage = 'ghcr.io/parkervcp/steamcmd:debian';
-      expect(resolveEggIdentity(undefined, steamImage, ['rust']).gameKey).toBe('rust');
+      // Tags are weak evidence: they rank candidates but never identify one.
+      expect(resolveEggIdentity(undefined, steamImage, ['rust']).gameKey).toBeNull();
+      expect(resolveEggIdentity(undefined, steamImage).gameKey).toBeNull();
       expect(resolveEggIdentity(undefined, steamImage, [], 'RustDedicated -batchmode').gameKey).toBe(
         'rust'
       );
       expect(resolveEggIdentity(undefined, steamImage, [], './valheim_server.x86_64').gameKey).toBe(
         'valheim'
       );
-      expect(resolveEggIdentity(undefined, steamImage).gameKey).toBeNull();
       // A shared Java image must not swallow a specific SteamCMD game.
       expect(
         resolveEggIdentity(undefined, 'ghcr.io/pterodactyl/yolks:java_17', [], 'RustDedicated').gameKey

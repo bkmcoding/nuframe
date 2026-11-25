@@ -11,8 +11,14 @@
  * missing game id degrades one tier instead of producing an empty card.
  */
 
-import { ART_SOURCES, matchGameKey, steamAppId, steamHeaderUrls, type ArtSource } from './gameArt';
-import { GAME_CATALOG, catalogEntry, type BackgroundPreset, type GlyphKey } from './gameCatalog';
+import { ART_SOURCES, steamAppId, steamHeaderUrls, type ArtSource } from './gameArt';
+import {
+  GAME_CATALOG,
+  catalogEntry,
+  matchCatalogGameKey,
+  type BackgroundPreset,
+  type GlyphKey,
+} from './gameCatalog';
 import { resolveGameOverride } from './gameOverride';
 import { coverFor } from './patterns';
 import { matchModpack } from './modpackSlugs';
@@ -266,9 +272,8 @@ export function resolveEggIdentity(
     }
   }
 
-  const tags = Array.isArray(eggTags) ? eggTags.join(' ') : eggTags;
-  const extra = [tags, invocation].filter(Boolean).join(' ');
-  const gameKey = matchGameKey(eggName, dockerImage, extra);
+  const tags = typeof eggTags === 'string' ? eggTags : eggTags?.join(' ');
+  const gameKey = matchCatalogGameKey({ egg: eggName, image: dockerImage, tags, startup: invocation });
   const identity = (gameKey && IDENTITY_BY_GAME[gameKey]) || FALLBACK_IDENTITY;
   return { ...identity, gameKey };
 }

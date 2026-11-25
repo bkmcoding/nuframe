@@ -23,30 +23,72 @@ describe('game catalogue', () => {
       expect(['wash', 'grid', 'weave', 'glow', 'none']).toContain(entry.preset);
       // A pattern with a slash would need escaping in the PHP mirror.
       expect(entry.pattern).not.toContain('/');
+      if (entry.exclude) expect(entry.exclude).not.toContain('/');
     }
   });
 
-  it('keeps Minecraft last so a specific SteamCMD title wins on a shared Java image', () => {
+  it('keeps Minecraft last so a tie on a shared Java image favours the specific title', () => {
     expect(GAME_CATALOG[GAME_CATALOG.length - 1]?.key).toBe('minecraft');
-    expect(matchCatalogGameKey('ghcr.io/pterodactyl/yolks:java_21 RustDedicated')).toBe('rust');
-    expect(matchCatalogGameKey('Valheim on yolks:java')).toBe('valheim');
+    expect(matchCatalogGameKey({ egg: 'Rust', image: 'ghcr.io/pterodactyl/yolks:java_21' })).toBe(
+      'rust'
+    );
+  });
+
+  it('weighs the egg name and startup above the image, tags and name', () => {
+    expect(matchCatalogGameKey({ egg: 'Valheim' })).toBe('valheim');
+    expect(matchCatalogGameKey({ startup: './valheim_server.x86_64' })).toBe('valheim');
+    // A server named after a Minecraft egg stays Valheim: the name is weak.
+    expect(
+      matchCatalogGameKey({ name: 'Paper', egg: 'Valheim', startup: './valheim_server.x86_64' })
+    ).toBe('valheim');
+    // A Minecraft egg on the shared Java image is still Minecraft.
+    expect(matchCatalogGameKey({ egg: 'Paper', image: 'ghcr.io/pterodactyl/yolks:java_21' })).toBe(
+      'minecraft'
+    );
+  });
+
+  it('never identifies a game from weak evidence alone', () => {
+    expect(
+      matchCatalogGameKey({
+        egg: 'Java 17',
+        image: 'ghcr.io/pterodactyl/yolks:java_17',
+        startup: 'java -jar app.jar',
+      })
+    ).toBeNull();
+    expect(matchCatalogGameKey({ image: 'ghcr.io/pterodactyl/games:rust' })).toBeNull();
+    expect(matchCatalogGameKey({ tags: 'rust' })).toBeNull();
+    expect(matchCatalogGameKey({ name: 'Factorio' })).toBeNull();
+    expect(matchCatalogGameKey({})).toBeNull();
+  });
+
+  it('applies per-entry exclusions before scoring', () => {
+    expect(
+      matchCatalogGameKey({
+        egg: 'Forgejo',
+        image: 'codeberg.org/forgejo/forgejo:7',
+        startup: '/usr/bin/forgejo web',
+      })
+    ).toBeNull();
+    expect(matchCatalogGameKey({ egg: 'Vanilla WoW', startup: './mangosd' })).toBeNull();
+    expect(matchCatalogGameKey({ egg: 'Gitea' })).toBeNull();
+    // The exclusion is narrow: real Minecraft eggs still resolve.
+    expect(matchCatalogGameKey({ egg: 'Minecraft Forge' })).toBe('minecraft');
   });
 
   it('matches the expanded aliases without word-boundary false positives', () => {
-    expect(matchCatalogGameKey('Trusted timer service')).toBeNull();
-    expect(matchCatalogGameKey('FiveM Server')).toBe('fivem');
-    expect(matchCatalogGameKey('RedM RP')).toBe('redm');
+    expect(matchCatalogGameKey({ startup: 'Trusted timer service' })).toBeNull();
+    expect(matchCatalogGameKey({ egg: 'FiveM Server' })).toBe('fivem');
+    expect(matchCatalogGameKey({ egg: 'RedM RP' })).toBe('redm');
     // "sha-redm-em" inside a JVM flag must not read as RedM on a Fabric egg.
-    expect(matchCatalogGameKey('-XX:+PerfDisableSharedMem Fabric')).toBe('minecraft');
-    expect(matchCatalogGameKey('PocketMine-MP')).toBe('bedrock');
-    expect(matchCatalogGameKey('Minecraft Bedrock Edition')).toBe('bedrock');
-    expect(matchCatalogGameKey('Factorio')).toBe('factorio');
-    expect(matchCatalogGameKey('Space Engineers')).toBe('spaceengineers');
-    expect(matchCatalogGameKey('Team Fortress 2')).toBe('tf2');
-    expect(matchCatalogGameKey('Arma 3')).toBe('arma3');
-    expect(matchCatalogGameKey('Unturned')).toBe('unturned');
-    expect(matchCatalogGameKey('Counter-Strike 2')).toBe('cs2');
-    expect(matchCatalogGameKey('')).toBeNull();
+    expect(matchCatalogGameKey({ startup: '-XX:+PerfDisableSharedMem Fabric' })).toBe('minecraft');
+    expect(matchCatalogGameKey({ egg: 'PocketMine-MP' })).toBe('bedrock');
+    expect(matchCatalogGameKey({ egg: 'Minecraft Bedrock Edition' })).toBe('bedrock');
+    expect(matchCatalogGameKey({ egg: 'Factorio' })).toBe('factorio');
+    expect(matchCatalogGameKey({ egg: 'Space Engineers' })).toBe('spaceengineers');
+    expect(matchCatalogGameKey({ egg: 'Team Fortress 2' })).toBe('tf2');
+    expect(matchCatalogGameKey({ egg: 'Arma 3' })).toBe('arma3');
+    expect(matchCatalogGameKey({ egg: 'Unturned' })).toBe('unturned');
+    expect(matchCatalogGameKey({ egg: 'Counter-Strike 2' })).toBe('cs2');
   });
 
   it('lists a Steam app id only for titles with a store page, and never twice', () => {

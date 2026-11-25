@@ -13,14 +13,22 @@ use Pterodactyl\Models\Server;
  * and the shared bridge agree on a game's key, label, glyph and Steam app id.
  * `tests/gameCatalog.parity.test.ts` reads this file and fails when they drift.
  *
- * Pattern order matters: first match wins, and Minecraft (with Bedrock just
- * ahead of it) is last so a SteamCMD game on a shared Java image is not
- * swallowed by it. Patterns never contain a `/`, so they stay readable as a
- * single-quoted PHP string and in the parity test.
+ * Detection weighs fields instead of trusting one. The egg name and the startup
+ * invocation are strong evidence; the image, tags and server name only rank
+ * candidates, so `yolks:java` cannot make every Java egg Minecraft on its own.
+ * The highest score wins, ties keep the earlier entry, and Minecraft (with
+ * Bedrock just ahead of it) is last so a SteamCMD game on a shared Java image
+ * is not swallowed by it. An entry may carry `exclude`, which vetoes it when it
+ * matches the whole haystack — Minecraft uses it for Forgejo and Vanilla WoW.
+ * Patterns never contain a `/`, so they stay readable as a single-quoted PHP
+ * string and in the parity test.
  */
 final class GameIdentity
 {
-    /** @var list<array{key: string, pattern: string}> */
+    /** Strong evidence identifies; weak evidence only separates candidates. */
+    private const FIELD_WEIGHTS = ['egg' => 3, 'startup' => 2, 'image' => 1, 'tags' => 1, 'name' => 1];
+
+    /** @var list<array{key: string, pattern: string, exclude?: string}> */
     private const PATTERNS = [
         ['key' => 'rust', 'pattern' => '/\\brust\\b|rustdedicated|rust-linux|rust-staging|rustserver/i'],
         ['key' => 'ark', 'pattern' => '/\\bark\\b|survival evolved|shootergameserver/i'],
@@ -62,6 +70,7 @@ final class GameIdentity
         [
             'key' => 'minecraft',
             'pattern' => '/paper|spigot|bukkit|purpur|fabric|forge|quilt|neoforge|bungee|velocity|minecraft|vanilla|yolks:java|games:minecraft|pufferfish|itzg/i',
+            'exclude' => '/forgejo|gitea|vanilla wow/i',
         ],
     ];
 
@@ -166,20 +175,17 @@ final class GameIdentity
         // panel that only exposes a name (no egg on the list endpoint) still
         // resolves the same identity in the bridge as it does on the card.
         $name = (string) ($server->name ?? '');
-        $haystack = trim(implode(' ', [$eggName, $image, $tags, $invocation, $name]));
         // Egg names are typed by humans: "Garry’s Mod" carries U+2019 while the
         // patterns below spell an ASCII apostrophe.
-        $haystack = str_replace('’', "'", $haystack);
+        $fields = [
+            'egg' => str_replace('’', "'", $eggName),
+            'startup' => str_replace('’', "'", $invocation),
+            'image' => str_replace('’', "'", $image),
+            'tags' => str_replace('’', "'", $tags),
+            'name' => str_replace('’', "'", $name),
+        ];
 
-        $gameKey = $override?->gameKey;
-        if ($gameKey === null && $haystack !== '') {
-            foreach (self::PATTERNS as $pattern) {
-                if (preg_match($pattern['pattern'], $haystack) === 1) {
-                    $gameKey = $pattern['key'];
-                    break;
-                }
-            }
-        }
+        $gameKey = $override?->gameKey ?? self::detect($fields);
 
         $identity = $gameKey !== null ? (self::IDENTITIES[$gameKey] ?? null) : null;
 
@@ -188,6 +194,51 @@ final class GameIdentity
             'glyph' => $identity['glyph'] ?? 'server',
             'gameKey' => $gameKey,
         ];
+    }
+
+    /**
+     * Highest score wins; a tie keeps the earlier entry. Only the egg name and
+     * the startup invocation may identify a game, so an image or a tag never
+     * does on its own.
+     *
+     * @param array{egg: string, image: string, tags: string, startup: string, name: string} $fields
+     */
+    private static function detect(array $fields): ?string
+    {
+        $haystack = trim(implode(' ', array_filter($fields, static fn (string $value): bool => $value !== '')));
+        if ($haystack === '') {
+            return null;
+        }
+
+        $bestKey = null;
+        $bestScore = 0;
+        foreach (self::PATTERNS as $entry) {
+            if (isset($entry['exclude']) && preg_match($entry['exclude'], $haystack) === 1) {
+                continue;
+            }
+
+            $score = 0;
+            $strong = false;
+            foreach (self::FIELD_WEIGHTS as $field => $weight) {
+                if ($fields[$field] === '' || preg_match($entry['pattern'], $fields[$field]) !== 1) {
+                    continue;
+                }
+                $score += $weight;
+                if ($field === 'egg' || $field === 'startup') {
+                    $strong = true;
+                }
+            }
+
+            if (!$strong) {
+                continue;
+            }
+            if ($score > $bestScore) {
+                $bestScore = $score;
+                $bestKey = $entry['key'];
+            }
+        }
+
+        return $bestKey;
     }
 
     /**
