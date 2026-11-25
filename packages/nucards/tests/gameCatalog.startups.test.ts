@@ -94,6 +94,29 @@ const STARTUPS: readonly StartupCase[] = [
     null,
   ],
 
+  /* ---------- The same names, typed with U+2019 ---------- */
+  [
+    'Garry’s Mod with a typographic apostrophe',
+    'Garry’s Mod',
+    'ghcr.io/parkervcp/steamcmd:debian',
+    './srcds_run -console -port 27015',
+    'gmod',
+  ],
+  [
+    'No Man’s Sky with a typographic apostrophe',
+    'No Man’s Sky',
+    'ghcr.io/parkervcp/steamcmd:debian',
+    './start_server.sh',
+    'nomanssky',
+  ],
+  [
+    'Don’t Starve Together with a typographic apostrophe',
+    'Don’t Starve Together',
+    'ghcr.io/parkervcp/yolks:debian',
+    './start_server.sh',
+    'dst',
+  ],
+
   /* ---------- Every other catalogued game, from its own egg ---------- */
   [
     'Valheim',

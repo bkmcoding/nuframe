@@ -515,9 +515,12 @@ const MATCHERS = GAME_CATALOG.map((entry) => ({
 
 /** First matching key wins; an unknown or empty haystack stays unidentified. */
 export function matchCatalogGameKey(haystack: string): string | null {
-  if (!haystack.trim()) return null;
+  // Egg names are typed by humans: "Garry’s Mod" carries U+2019 while the
+  // patterns spell an ASCII apostrophe.
+  const normalized = haystack.replace(/\u2019/g, "'");
+  if (!normalized.trim()) return null;
   for (const matcher of MATCHERS) {
-    if (matcher.match.test(haystack)) return matcher.key;
+    if (matcher.match.test(normalized)) return matcher.key;
   }
   return null;
 }

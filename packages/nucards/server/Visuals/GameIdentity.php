@@ -167,6 +167,9 @@ final class GameIdentity
         // resolves the same identity in the bridge as it does on the card.
         $name = (string) ($server->name ?? '');
         $haystack = trim(implode(' ', [$eggName, $image, $tags, $invocation, $name]));
+        // Egg names are typed by humans: "Garry’s Mod" carries U+2019 while the
+        // patterns below spell an ASCII apostrophe.
+        $haystack = str_replace('’', "'", $haystack);
 
         $gameKey = $override?->gameKey;
         if ($gameKey === null && $haystack !== '') {
