@@ -1,6 +1,6 @@
 {
   "name": "@nupanel/nucards",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Server card replacements with custom egg banners and glowing telemetry indicators for Pterodactyl 2.0",
   "type": "module",
   "author": "bkmcoding",

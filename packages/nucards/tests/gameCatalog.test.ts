@@ -36,6 +36,8 @@ describe('game catalogue', () => {
     expect(matchCatalogGameKey('Trusted timer service')).toBeNull();
     expect(matchCatalogGameKey('FiveM Server')).toBe('fivem');
     expect(matchCatalogGameKey('RedM RP')).toBe('redm');
+    // "sha-redm-em" inside a JVM flag must not read as RedM on a Fabric egg.
+    expect(matchCatalogGameKey('-XX:+PerfDisableSharedMem Fabric')).toBe('minecraft');
     expect(matchCatalogGameKey('PocketMine-MP')).toBe('bedrock');
     expect(matchCatalogGameKey('Minecraft Bedrock Edition')).toBe('bedrock');
     expect(matchCatalogGameKey('Factorio')).toBe('factorio');

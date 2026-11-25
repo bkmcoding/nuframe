@@ -57,7 +57,7 @@ final class GameIdentity
         ['key' => 'corekeeper', 'pattern' => '/core keeper|corekeeper/i'],
         ['key' => 'vintagestory', 'pattern' => '/vintage story|vintagestory/i'],
         ['key' => 'fivem', 'pattern' => '/\\bfivem\\b|five m|txadmin/i'],
-        ['key' => 'redm', 'pattern' => '/\\bredm\\b|red dead|redm/i'],
+        ['key' => 'redm', 'pattern' => '/\\bredm\\b|red dead/i'],
         ['key' => 'bedrock', 'pattern' => '/bedrock|pocketmine|nukkit|geyser/i'],
         [
             'key' => 'minecraft',

@@ -463,7 +463,7 @@ export const GAME_CATALOG: readonly GameCatalogEntry[] = [
     label: 'RedM',
     glyph: 'flame',
     preset: 'glow',
-    pattern: '\\bredm\\b|red dead|redm',
+    pattern: '\\bredm\\b|red dead',
     hue: 6,
     saturation: 28,
     lightness: 58,
