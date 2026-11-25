@@ -11,6 +11,15 @@
  * it) is last so a SteamCMD game running on a shared Java image is not
  * swallowed by it.
  *
+ * Short or ambiguous alternatives must be boundary-anchored (`\bredm\b`, not
+ * `redm`), because they are matched against free-form text. A bare `redm`
+ * matched the "sha-redm-em" inside Java's `-XX:+PerfDisableSharedMem` and
+ * labelled every Fabric egg RedM. Long, distinctive alternatives can stay
+ * unanchored so they still match their own executable names
+ * (`bedrock_server`), where an anchor would fail on the underscore. Copy any
+ * pattern change into `server/Visuals/GameIdentity.php` as well; the parity
+ * test fails otherwise.
+ *
  * Every entry is matched against the egg name, Docker image, egg tags, startup
  * invocation and server name. Steam ids are only listed for titles that have a
  * Steam store page; games without one (Minecraft, Bedrock, FiveM, RedM, Vintage
