@@ -15,8 +15,10 @@
  * of it) is last so a SteamCMD game on a shared Java image still wins.
  *
  * An entry may carry `exclude`, a regex source that vetoes it when it matches
- * the whole haystack. Minecraft uses it for near-misses that would otherwise
- * read as Minecraft: Forgejo ("forge") and Vanilla WoW ("vanilla").
+ * the egg name or the startup invocation — the fields that can identify it, so
+ * a server name or an image tag can never suppress a game. Minecraft uses it
+ * for near-misses that would otherwise read as Minecraft: Forgejo ("forge")
+ * and Vanilla WoW ("vanilla").
  *
  * Short or ambiguous alternatives must be boundary-anchored (`\bredm\b`, not
  * `redm`), because they are matched against free-form text. A bare `redm`
@@ -46,7 +48,7 @@ export interface GameCatalogEntry {
   preset: BackgroundPreset;
   /** Case-insensitive regex source, without delimiters. */
   pattern: string;
-  /** Case-insensitive regex source that vetoes this entry when it matches. */
+  /** Case-insensitive regex source that vetoes this entry when it matches the egg or startup. */
   exclude?: string;
   /** Seeded-cover palette. */
   hue: number;
@@ -536,16 +538,11 @@ export interface CatalogueFields {
   name?: string;
 }
 
-export interface CatalogueMatch {
-  key: string;
-  pattern: string;
-  score: number;
-}
-
 /** Strong evidence identifies; weak evidence only separates candidates. */
 const FIELD_WEIGHTS = { egg: 3, startup: 2, image: 1, tags: 1, name: 1 } as const;
 type FieldName = keyof typeof FIELD_WEIGHTS;
-const FIELD_ORDER: readonly FieldName[] = ['egg', 'startup', 'image', 'tags', 'name'];
+/** The weighted fields; deriving them keeps this list from drifting from the weights. */
+const FIELDS = Object.keys(FIELD_WEIGHTS) as FieldName[];
 
 // Egg names are typed by humans: "Garry’s Mod" carries U+2019 while the
 // patterns spell an ASCII apostrophe.
@@ -555,17 +552,17 @@ function normalizeField(value: string | undefined): string {
 
 const MATCHERS = GAME_CATALOG.map((entry) => ({
   key: entry.key,
-  pattern: entry.pattern,
   match: new RegExp(entry.pattern, 'i'),
   exclude: entry.exclude ? new RegExp(entry.exclude, 'i') : null,
 }));
 
 /**
  * Highest score wins; a tie keeps the earlier catalogue entry. An entry is only
- * a candidate when the egg name or startup matches, so an image or a tag alone
- * never identifies a game.
+ * a candidate when the egg name or startup matches, so an image, tag or server
+ * name never identifies a game on its own. Exclusions see only those same two
+ * identifying fields, so weak evidence cannot veto a strong match.
  */
-export function matchCatalogGameEntry(fields: CatalogueFields): CatalogueMatch | null {
+export function matchCatalogGameKey(fields: CatalogueFields): string | null {
   const values: Record<FieldName, string> = {
     egg: normalizeField(fields.egg),
     image: normalizeField(fields.image),
@@ -574,31 +571,26 @@ export function matchCatalogGameEntry(fields: CatalogueFields): CatalogueMatch |
     name: normalizeField(fields.name),
   };
 
-  const haystack = FIELD_ORDER.map((field) => values[field])
-    .filter(Boolean)
-    .join(' ');
-  if (!haystack) return null;
+  const identifying = `${values.egg} ${values.startup}`;
+  let bestKey: string | null = null;
+  let bestScore = 0;
 
-  let best: CatalogueMatch | null = null;
   for (const entry of MATCHERS) {
-    if (entry.exclude?.test(haystack)) continue;
+    if (entry.exclude?.test(identifying)) continue;
 
     let score = 0;
     let strong = false;
-    for (const field of FIELD_ORDER) {
+    for (const field of FIELDS) {
       if (!values[field] || !entry.match.test(values[field])) continue;
       score += FIELD_WEIGHTS[field];
       if (field === 'egg' || field === 'startup') strong = true;
     }
     if (!strong) continue;
-    if (!best || score > best.score) {
-      best = { key: entry.key, pattern: entry.pattern, score };
+    if (score > bestScore) {
+      bestScore = score;
+      bestKey = entry.key;
     }
   }
-  return best;
-}
 
-/** The winning key, or null when nothing matched strong evidence. */
-export function matchCatalogGameKey(fields: CatalogueFields): string | null {
-  return matchCatalogGameEntry(fields)?.key ?? null;
+  return bestKey;
 }

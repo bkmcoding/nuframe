@@ -1,0 +1,66 @@
+name: Detection parity
+
+on:
+  push:
+    paths:
+      - 'packages/nucards/fixtures/startup-corpus.json'
+      - 'packages/nucards/server/Visuals/GameIdentity.php'
+      - 'packages/nucards/src/client/gameCatalog.ts'
+      - 'packages/nucards/tests/gameCatalog.startups.test.ts'
+      - 'packages/nucards/scripts/run-game-identity-fixtures.php'
+      - '.github/workflows/detection-parity.yml'
+  pull_request:
+    paths:
+      - 'packages/nucards/fixtures/startup-corpus.json'
+      - 'packages/nucards/server/Visuals/GameIdentity.php'
+      - 'packages/nucards/src/client/gameCatalog.ts'
+      - 'packages/nucards/tests/gameCatalog.startups.test.ts'
+      - 'packages/nucards/scripts/run-game-identity-fixtures.php'
+      - '.github/workflows/detection-parity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  typescript:
+    name: TypeScript matcher over the corpus
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Assert every corpus row
+        working-directory: packages/nucards
+        run: npx vitest run tests/gameCatalog.startups.test.ts
+
+  php:
+    name: PHP resolver over the same corpus
+    needs: typescript
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          coverage: none
+          tools: none
+
+      - name: Resolve every corpus row in PHP
+        run: php packages/nucards/scripts/run-game-identity-fixtures.php packages/nucards/fixtures/startup-corpus.json

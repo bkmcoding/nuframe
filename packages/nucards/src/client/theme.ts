@@ -260,7 +260,8 @@ export function resolveEggIdentity(
   dockerImage?: string,
   eggTags?: readonly string[] | string,
   invocation?: string,
-  uuid?: string
+  uuid?: string,
+  serverName?: string
 ): EggIdentity {
   // An explicit admin override wins over every detection rule, and supplies its
   // own label, glyph, palette and background preset.
@@ -273,7 +274,13 @@ export function resolveEggIdentity(
   }
 
   const tags = typeof eggTags === 'string' ? eggTags : eggTags?.join(' ');
-  const gameKey = matchCatalogGameKey({ egg: eggName, image: dockerImage, tags, startup: invocation });
+  const gameKey = matchCatalogGameKey({
+    egg: eggName,
+    image: dockerImage,
+    tags,
+    startup: invocation,
+    name: serverName,
+  });
   const identity = (gameKey && IDENTITY_BY_GAME[gameKey]) || FALLBACK_IDENTITY;
   return { ...identity, gameKey };
 }

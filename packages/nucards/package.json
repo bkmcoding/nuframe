@@ -1,6 +1,6 @@
 {
   "name": "@nupanel/nucards",
-  "version": "1.4.1",
+  "version": "1.5.0",
   "description": "Server card replacements with custom egg banners and glowing telemetry indicators for Pterodactyl 2.0",
   "type": "module",
   "author": "bkmcoding",
@@ -10,6 +10,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
+    "detect:diff": "node scripts/detect-diff.js",
+    "verify:game-identity": "node scripts/verify-game-identity.js",
     "verify:modpack-slugs": "node scripts/verify-modpack-slugs.js",
     "verify:steam-fixtures": "node scripts/verify-steam-fixtures.js",
     "package": "npm run build && rm -f nucards.pteroext && zip -r nucards.pteroext extension.json dist README.md package.json server routes -x \"*.DS_Store*\""

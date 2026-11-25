@@ -99,6 +99,31 @@ describe('bannerParser', () => {
       ).toBe('rust');
     });
 
+    it('weighs the server name as weak evidence, never as startup', () => {
+      // The card used to append the name to the invocation, promoting it to strong
+      // evidence; a generic Java egg named after a game must stay unidentified.
+      expect(
+        resolveEggIdentity(
+          'Java 17',
+          'ghcr.io/pterodactyl/yolks:java_17',
+          [],
+          'java -jar app.jar',
+          undefined,
+          'Paper'
+        ).gameKey
+      ).toBeNull();
+      expect(
+        resolveEggIdentity(
+          'Paper',
+          'ghcr.io/pterodactyl/yolks:java_17',
+          [],
+          'java -jar paper.jar',
+          undefined,
+          'Valheim'
+        ).gameKey
+      ).toBe('minecraft');
+    });
+
     it('falls back to a neutral Server identity for non-game and unknown eggs', () => {
       for (const egg of ['NodeJS', 'Node.js Generic', 'Python', 'UnknownCustomGame']) {
         const identity = resolveEggIdentity(egg, 'ghcr.io/custom/image:latest');

@@ -19,7 +19,8 @@ use Pterodactyl\Models\Server;
  * The highest score wins, ties keep the earlier entry, and Minecraft (with
  * Bedrock just ahead of it) is last so a SteamCMD game on a shared Java image
  * is not swallowed by it. An entry may carry `exclude`, which vetoes it when it
- * matches the whole haystack — Minecraft uses it for Forgejo and Vanilla WoW.
+ * matches the egg name or startup — the fields that can identify it — so weak
+ * evidence cannot suppress a game. Minecraft uses it for Forgejo and Vanilla WoW.
  * Patterns never contain a `/`, so they stay readable as a single-quoted PHP
  * string and in the parity test.
  */
@@ -205,15 +206,11 @@ final class GameIdentity
      */
     private static function detect(array $fields): ?string
     {
-        $haystack = trim(implode(' ', array_filter($fields, static fn (string $value): bool => $value !== '')));
-        if ($haystack === '') {
-            return null;
-        }
-
+        $identifying = $fields['egg'].' '.$fields['startup'];
         $bestKey = null;
         $bestScore = 0;
         foreach (self::PATTERNS as $entry) {
-            if (isset($entry['exclude']) && preg_match($entry['exclude'], $haystack) === 1) {
+            if (isset($entry['exclude']) && preg_match($entry['exclude'], $identifying) === 1) {
                 continue;
             }
 

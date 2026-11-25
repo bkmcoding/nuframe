@@ -154,8 +154,9 @@ function CardBody({ model }: { model: Model }) {
     eggName,
     dockerImage,
     model.eggTags ?? attributes.egg_tags,
-    [model.invocation ?? attributes.invocation, name].filter(Boolean).join(' '),
-    uuid
+    model.invocation ?? attributes.invocation,
+    uuid,
+    model.name
   );
   const identity = bridge
     ? {

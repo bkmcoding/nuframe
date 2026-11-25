@@ -6,9 +6,9 @@ import { GAME_CATALOG } from '../src/client/gameCatalog';
 import { resolveEggIdentity } from '../src/client/theme';
 
 /**
- * Detection sees a single haystack built from egg name, image, tags and startup,
- * so an alternative that matches inside a longer word hands the server someone
- * else's game. `redm` matched the "sha-redm-em" in `-XX:+PerfDisableSharedMem`
+ * Detection scores the egg name, startup, image, tags and name separately, so an
+ * alternative that matches inside a longer word hands the server someone else's
+ * game. `redm` matched the "sha-redm-em" in `-XX:+PerfDisableSharedMem`
  * on every Fabric and Paper boot. The same class would have `ark` match
  * "parkervcp", `eco` match "decompress" and `rust` match "trusted", which is why
  * those are boundary-anchored. Each row is the image and startup line of a real

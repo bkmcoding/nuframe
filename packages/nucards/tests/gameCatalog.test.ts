@@ -71,6 +71,9 @@ describe('game catalogue', () => {
     ).toBeNull();
     expect(matchCatalogGameKey({ egg: 'Vanilla WoW', startup: './mangosd' })).toBeNull();
     expect(matchCatalogGameKey({ egg: 'Gitea' })).toBeNull();
+    // Only the identifying fields feed exclusions: a weak field cannot veto.
+    expect(matchCatalogGameKey({ egg: 'Paper', name: 'Forgejo mirror' })).toBe('minecraft');
+    expect(matchCatalogGameKey({ egg: 'Paper', tags: 'vanilla wow' })).toBe('minecraft');
     // The exclusion is narrow: real Minecraft eggs still resolve.
     expect(matchCatalogGameKey({ egg: 'Minecraft Forge' })).toBe('minecraft');
   });
