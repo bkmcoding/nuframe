@@ -161,6 +161,26 @@ export function shortcutLabel(value: unknown, isMac = detectMacPlatform()): stri
   return isMac ? `${unique.join('')}${key}` : [...unique, key].join(' ');
 }
 
+const SUPPRESSED_SELECTOR = [
+  'input',
+  'textarea',
+  '[contenteditable]:not([contenteditable="false"])',
+  '.bg-terminal',
+  '.xterm',
+  '[data-terminal]',
+].join(', ');
+
+/**
+ * True when a global shortcut must not fire because focus is in a text field,
+ * a contenteditable region, or the server terminal. The terminal is checked by
+ * its wrappers rather than the canvas so the same rule works for both the
+ * Ghostty surface and xterm-based builds.
+ */
+export function isShortcutSuppressed(target: EventTarget | null): boolean {
+  if (typeof Element === 'undefined' || !(target instanceof Element)) return false;
+  return target.closest(SUPPRESSED_SELECTOR) !== null;
+}
+
 /**
  * Match a keydown event against a parsed shortcut.
  *

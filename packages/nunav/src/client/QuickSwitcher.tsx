@@ -44,6 +44,7 @@ import {
 import {
   DEFAULT_SHORTCUT,
   detectMacPlatform,
+  isShortcutSuppressed,
   matchesShortcut,
   parseShortcut,
   shortcutLabel,
@@ -395,6 +396,10 @@ export default function QuickSwitcher({
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      // Held keys must not toggle the palette open and closed, and a global
+      // shortcut must never steal Ctrl+K from a text field or the terminal.
+      if (event.repeat || isShortcutSuppressed(event.target)) return;
+
       if (matchesShortcut(event, shortcut, isMac)) {
         event.preventDefault();
         setOpen(!open);
@@ -469,6 +474,10 @@ export default function QuickSwitcher({
   };
 
   const onDialogKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    // Enter commits an IME composition before it means "open this row".
+    // keyCode 229 covers older browsers that do not report isComposing.
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+
     if (event.key === 'Escape') {
       event.preventDefault();
       setOpen(false);
