@@ -1,32 +1,36 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { getVisualStore } from './store';
-import { EMPTY_VISUAL_SNAPSHOT, type ServerVisual, type VisualSnapshot } from './types';
+import type { ServerVisual } from './types';
 
-/** Subscribe one card to the shared store; never fetch from the card. */
+/**
+ * Subscribe one card to its own entry in the shared store.
+ *
+ * The store still notifies every listener, but `useSyncExternalStore` compares
+ * the selected visual by reference. A publish that only changed another server
+ * returns the same object here and React bails out without rendering the card.
+ */
 export function useServerVisual(uuid: string): ServerVisual | undefined {
   const [store] = useState(getVisualStore);
-  const [snapshot, setSnapshot] = useState<VisualSnapshot>(
-    () => store?.getSnapshot() ?? EMPTY_VISUAL_SNAPSHOT
+  const normalized = uuid.trim().toLowerCase();
+
+  const subscribe = useCallback(
+    (onStoreChange: () => void) => {
+      if (!store) return () => {};
+      const unsubscribe = store.subscribe(onStoreChange);
+      void store.ensure([normalized]);
+      return unsubscribe;
+    },
+    [store, normalized]
   );
 
-  useEffect(() => {
-    if (!store) return;
+  const getSnapshot = useCallback(
+    () => (store ? store.get(normalized) : undefined),
+    [store, normalized]
+  );
 
-    let alive = true;
-    const update = () => {
-      if (alive) setSnapshot(store.getSnapshot());
-    };
-    const unsubscribe = store.subscribe(update);
-    update();
-    void store.ensure([uuid]);
-
-    return () => {
-      alive = false;
-      unsubscribe();
-    };
-  }, [store, uuid]);
-
-  return uuid ? snapshot.entries[uuid.toLowerCase()] : undefined;
+  // The extension is client-rendered; using the same reader for the server
+  // snapshot keeps the static-markup tests (which install a store) honest.
+  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }
 
 /** Prime a page's whole visible set in one batch. */

@@ -7,7 +7,7 @@
  * em dash in the largest slot on real panels.
  *
  * Priority (never empty):
- *   fresh players -> uptime -> state
+ *   latest players (marked stale when expired) -> uptime -> state
  */
 
 export type ServerState =
@@ -38,6 +38,8 @@ export interface Hero {
   value: string;
   suffix?: string;
   source: 'players' | 'uptime' | 'state';
+  /** True when the value is the last known count, past its max age. */
+  stale?: boolean;
 }
 
 export const DEFAULT_MAX_AGE_MS = 5 * 60 * 1000;
@@ -82,13 +84,15 @@ export function resolveHero(input: HeroInput): Hero {
   if (state === 'offline') return stateHero('Stopped');
 
   const hasCount = players && Number.isFinite(players.online) && players.online >= 0;
-  if (hasCount && isFresh(players, maxAgeMs, now)) {
+  if (hasCount) {
     const max = players.max;
+    const stale = !isFresh(players, maxAgeMs, now);
     return {
       label: 'Players online',
       value: String(players.online),
       suffix: typeof max === 'number' && max > 0 ? ` / ${max}` : undefined,
       source: 'players',
+      ...(stale ? { stale: true } : {}),
     };
   }
 

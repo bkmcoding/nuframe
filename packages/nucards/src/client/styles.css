@@ -332,6 +332,10 @@
   color: var(--ncd-ink-faint);
 }
 
+.ncd-activity-stale {
+  color: var(--ncd-status-starting);
+}
+
 .ncd-k {
   font-size: 12px;
   color: var(--ncd-ink-muted);

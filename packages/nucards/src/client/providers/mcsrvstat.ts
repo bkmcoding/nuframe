@@ -84,17 +84,20 @@ async function request(host: string, fetchImpl: typeof fetch): Promise<PlayerCou
 
 /**
  * Returns a fresh count, or null. Never throws, never surfaces an error state.
- * Concurrent callers for the same host share one request.
+ * Concurrent callers for the same host share one request. `force` ignores a
+ * cached or recently failed lookup so an expiry or visibility refresh can ask
+ * the source again.
  */
 export async function fetchPlayerCount(
   host: string,
   maxAgeMs: number,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
+  force = false
 ): Promise<PlayerCount | null> {
   const cached = readCache(host);
   const now = Date.now();
 
-  if (cached) {
+  if (!force && cached) {
     if (cached.failed) {
       if (now - cached.fetchedAt < FAILURE_TTL_MS) return null;
     } else if (typeof cached.online === 'number' && now - cached.fetchedAt <= maxAgeMs) {

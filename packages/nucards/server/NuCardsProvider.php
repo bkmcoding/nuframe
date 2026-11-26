@@ -88,9 +88,9 @@ class NuCardsProvider extends ExtensionProvider
                 ->frontend()
                 ->frontendType('string'),
 
-            ExtensionSettingDefinition::make('playersMaxAge', 'playersMaxAge', 300, ['nullable', 'integer', 'min:30', 'max:86400'])
+            ExtensionSettingDefinition::make('playersMaxAge', 'playersMaxAge', 300, ['nullable', 'integer', 'min:300', 'max:86400'])
                 ->label('Player count cache (seconds)')
-                ->help('How long a card may reuse a player count before asking again.')
+                ->help('mcsrvstat caches a lookup for about five minutes, so 300 is the useful minimum: a shorter interval returns the same reading and only adds requests. A lower value saved by an older version is used as 300 and left untouched.')
                 ->field('number')
                 ->frontend()
                 ->frontendType('number'),

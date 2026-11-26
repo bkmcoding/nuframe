@@ -1,9 +1,9 @@
-import React, { useEffect, useState } from 'react';
+import React, { memo, useEffect, useMemo, useState } from 'react';
 import { Boxes, Flame, Gamepad2, Leaf, Server, Sparkles } from 'lucide-react';
 import { normalizeCardModel, type CardModel, type ServerInput } from './cardModel';
 import { parseServerBanner } from './bannerParser';
 import { formatUptime, resolveHero, type PlayerReading, type ServerState } from './hero';
-import { fetchPlayerCount, type PlayerCount } from './providers/mcsrvstat';
+import { usePlayerCount } from './usePlayerCount';
 import { fetchModpackArt, type ModpackArt } from './modrinth';
 import { findModpackByEgg, findModpackByName } from './modpackSearch';
 import { useServerVisual } from './visuals/useServerVisual';
@@ -110,7 +110,7 @@ function PluginMark({ icon }: { icon: PluginIcon }) {
   );
 }
 
-export default function ServerCard({
+function ServerCard({
   model,
   server,
   Default,
@@ -128,7 +128,6 @@ export default function ServerCard({
 function CardBody({ model }: { model: Model }) {
   const [artIndex, setArtIndex] = useState(0);
   const [modpack, setModpack] = useState<ModpackArt | null>(null);
-  const [providerCount, setProviderCount] = useState<PlayerCount | null>(null);
 
   const uuid = model.uuid || model.id || '';
   const bridge = useServerVisual(uuid);
@@ -150,37 +149,43 @@ function CardBody({ model }: { model: Model }) {
     '';
   const dockerImage =
     model.dockerImage || model.docker_image || model.image || attributes.docker_image;
-  const localIdentity = resolveEggIdentity(
-    eggName,
-    dockerImage,
-    model.eggTags ?? attributes.egg_tags,
-    model.invocation ?? attributes.invocation,
-    uuid,
-    model.name
+  const eggTags = model.eggTags ?? attributes.egg_tags;
+  const invocation = model.invocation ?? attributes.invocation;
+  const localIdentity = useMemo(
+    () => resolveEggIdentity(eggName, dockerImage, eggTags, invocation, uuid, model.name),
+    [eggName, dockerImage, eggTags, invocation, uuid, model.name]
   );
-  const identity = bridge
-    ? {
-        ...localIdentity,
-        label: bridge.identity.label,
-        glyph: bridge.identity.glyph,
-        gameKey: bridge.identity.gameKey,
-      }
-    : localIdentity;
+  const identity = useMemo(
+    () =>
+      bridge
+        ? {
+            ...localIdentity,
+            label: bridge.identity.label,
+            glyph: bridge.identity.glyph,
+            gameKey: bridge.identity.gameKey,
+          }
+        : localIdentity,
+    [bridge, localIdentity]
+  );
   const Glyph = GLYPHS[identity.glyph];
   const node = model.node || attributes.node || '';
   const eyebrow = [identity.label, node].filter(Boolean).join(' · ');
 
   /* ---------- modpack art (opt-in, one request per project per day) ---------- */
-  const artSources = resolveArtSources();
+  const artSources = useMemo(() => resolveArtSources(), []);
   const modrinthEnabled = artSources.includes('modrinth');
-  const detectByName = resolveDetectByName();
+  const detectByName = useMemo(() => resolveDetectByName(), []);
   // Modrinth hosts Minecraft modpacks. The egg path is unchanged, but a server
   // name is only evidence on a Minecraft (or not-yet-identified) server; a Rust
   // server briefly named "Prominence" must not inherit a Minecraft tile.
   const canDetectByName = detectByName && (identity.gameKey === 'minecraft' || identity.gameKey === null);
-  const bundledTarget = modrinthEnabled
-    ? resolveModpackTarget(uuid, eggName, dockerImage, description)
-    : null;
+  const bundledTarget = useMemo(
+    () =>
+      modrinthEnabled
+        ? resolveModpackTarget(uuid, eggName, dockerImage, description)
+        : null,
+    [modrinthEnabled, uuid, eggName, dockerImage, description]
+  );
   // Stable id when the bundled map supplied one, so a renamed slug does not
   // re-trigger lookups or lose the effect's identity.
   const bundledKey = bundledTarget ? (bundledTarget.id ?? bundledTarget.slug) : null;
@@ -242,7 +247,7 @@ function CardBody({ model }: { model: Model }) {
   }, [bundledKey, eggName, name, canDetectByName, modrinthEnabled]);
 
   /* ---------- player counts (Minecraft only, never when offline) ---------- */
-  const playersSettings = resolvePlayersSettings();
+  const playersSettings = useMemo(() => resolvePlayersSettings(), []);
   const allocation = {
     ip: model.ip || model.allocations?.[0]?.ip || null,
     port: model.port ?? model.allocations?.[0]?.port ?? null,
@@ -251,51 +256,56 @@ function CardBody({ model }: { model: Model }) {
     playersSettings.provider === 'mcsrvstat' &&
     identity.gameKey === 'minecraft' &&
     (state === 'running' || state === 'starting');
-  const playerHost = canQueryPlayers
-    ? resolvePlayerHost(uuid, allocation, description)
-    : null;
+  const playerHost = useMemo(
+    () =>
+      canQueryPlayers
+        ? resolvePlayerHost(uuid, allocation, description)
+        : null,
+    [canQueryPlayers, uuid, allocation.ip, allocation.port, description]
+  );
 
-  useEffect(() => {
-    if (!playerHost) {
-      setProviderCount(null);
-      return;
-    }
-    let alive = true;
-    void fetchPlayerCount(playerHost, playersSettings.maxAgeMs).then((result) => {
-      if (alive) setProviderCount(result);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [playerHost, playersSettings.maxAgeMs]);
+  const playerCount = usePlayerCount(playerHost, playersSettings.maxAgeMs);
+  const providerCount = playerCount.count;
 
   /* ---------- art: ordered chain, walked on error ---------- */
-  const chain = resolveArtChain({
-    uuid,
-    eggName,
-    dockerImage,
-    descriptionUrl: parseServerBanner(description),
-    identity,
-  });
+  const descriptionUrl = useMemo(() => parseServerBanner(description), [description]);
+  const gameKey = identity.gameKey;
+  const chain = useMemo(
+    () => resolveArtChain({ uuid, eggName, dockerImage, descriptionUrl, identity }),
+    // The chain reads only the game key from identity; a label or glyph change
+    // from the bridge must not rebuild the cover or the Steam URLs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [uuid, eggName, dockerImage, descriptionUrl, gameKey]
+  );
 
   // Modrinth gallery sits just above the motif: it is real art, but an admin
   // URL or an owner banner should still win. Bridge candidates lead the local
   // chain; the seeded motif remains the final tier.
-  const localCandidates = modpack?.galleryUrl
-    ? [...chain.slice(0, -1), { url: modpack.galleryUrl, tier: 'bridge' as const }, chain[chain.length - 1]]
-    : chain;
-  const seenArt = new Set<string>();
-  const candidates = [
-    ...((bridge?.background.candidates ?? []).map((candidate) => ({
-      url: candidate.url,
-      tier: 'bridge' as const,
-    }))),
-    ...localCandidates,
-  ].filter((candidate) => {
-    if (seenArt.has(candidate.url)) return false;
-    seenArt.add(candidate.url);
-    return true;
-  });
+  const localCandidates = useMemo(
+    () =>
+      modpack?.galleryUrl
+        ? [
+            ...chain.slice(0, -1),
+            { url: modpack.galleryUrl, tier: 'bridge' as const },
+            chain[chain.length - 1],
+          ]
+        : chain,
+    [chain, modpack?.galleryUrl]
+  );
+  const candidates = useMemo(() => {
+    const seen = new Set<string>();
+    return [
+      ...((bridge?.background.candidates ?? []).map((candidate) => ({
+        url: candidate.url,
+        tier: 'bridge' as const,
+      }))),
+      ...localCandidates,
+    ].filter((candidate) => {
+      if (seen.has(candidate.url)) return false;
+      seen.add(candidate.url);
+      return true;
+    });
+  }, [bridge?.background.candidates, localCandidates]);
   const art = artIndex < candidates.length ? candidates[artIndex] : null;
 
   useEffect(() => {
@@ -310,7 +320,7 @@ function CardBody({ model }: { model: Model }) {
   /* ---------- hero data ---------- */
   const panelPlayersRaw = model.stats?.players ?? model.players ?? model.playerCount;
   const panelLimit = model.limits?.players ?? model.playerSlots ?? null;
-  const tagged = resolveTaggedPlayers(description);
+  const tagged = useMemo(() => resolveTaggedPlayers(description), [description]);
 
   const playersReading: PlayerReading | null = providerCount
     ? { online: providerCount.online, max: providerCount.max, fetchedAt: providerCount.fetchedAt }
@@ -326,6 +336,7 @@ function CardBody({ model }: { model: Model }) {
     players: playersReading,
     uptimeMs,
     maxAgeMs: playersSettings.maxAgeMs,
+    now: playerCount.now,
   });
   const uptimeText = formatUptime(uptimeMs);
 
@@ -355,6 +366,7 @@ function CardBody({ model }: { model: Model }) {
   const tintStyle = modpack?.color
     ? ({ '--ncd-modpack': modpack.color } as React.CSSProperties)
     : undefined;
+  const tone = useMemo(() => resolveTone(), []);
 
   const packHint =
     !modrinthEnabled
@@ -371,7 +383,7 @@ function CardBody({ model }: { model: Model }) {
     <article
       className={`ncd-card ncd-bg-${identity.preset}`}
       data-state={state}
-      data-tone={resolveTone()}
+      data-tone={tone}
       data-art={art?.tier ?? 'none'}
       data-modpack={modpackKey ?? undefined}
       data-modpack-state={modpackState}
@@ -430,6 +442,7 @@ function CardBody({ model }: { model: Model }) {
             <strong>{hero.value}</strong>
             {hero.suffix ? <span className="ncd-activity-unit">{hero.suffix}</span> : null}
             <span> {hero.value === '1' ? 'player' : 'players'}</span>
+            {hero.stale ? <span className="ncd-activity-stale"> · stale</span> : null}
             {uptimeText ? <span className="ncd-activity-sub"> · up {uptimeText}</span> : null}
           </p>
         ) : hero.source === 'uptime' ? (
@@ -481,3 +494,6 @@ function CardBody({ model }: { model: Model }) {
     </article>
   );
 }
+
+export { ServerCard };
+export default memo(ServerCard);

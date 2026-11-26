@@ -150,16 +150,28 @@ export interface PlayersSettings {
   maxAgeMs: number;
 }
 
-const DEFAULT_PLAYERS_MAX_AGE_S = 300;
+/**
+ * mcsrvstat caches a lookup for about five minutes upstream. Asking sooner
+ * returns the same reading from their cache and only adds requests, so this is
+ * the shortest interval a configured `playersMaxAge` can produce.
+ */
+export const MCSRVSTAT_CACHE_SECONDS = 300;
+
+const DEFAULT_PLAYERS_MAX_AGE_S = MCSRVSTAT_CACHE_SECONDS;
 
 export function resolvePlayersSettings(): PlayersSettings {
   const provider: PlayersProvider = config.playersProvider === 'mcsrvstat' ? 'mcsrvstat' : 'none';
 
   const rawAge = config.playersMaxAge;
-  const seconds =
+  const requested =
     typeof rawAge === 'number' && Number.isFinite(rawAge) && rawAge > 0
       ? Math.min(rawAge, 86_400)
       : DEFAULT_PLAYERS_MAX_AGE_S;
+
+  // Older versions accepted 30s. Keep that saved value as it is (config is
+  // never rewritten) but do not poll the provider faster than it can answer.
+  const seconds =
+    provider === 'mcsrvstat' ? Math.max(requested, MCSRVSTAT_CACHE_SECONDS) : requested;
 
   return {
     provider,

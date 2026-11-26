@@ -71,7 +71,12 @@ describe('NuCards setup store ownership', () => {
     expect(first).toBe(second);
     expect(first).toMatchObject({ version: 1 });
     expect(typeof (first as { storeId?: unknown }).storeId).toBe('string');
-    expect(views.override).toHaveBeenCalledWith('dashboard.serverCard', expect.any(Function));
+    // The card is memoized so a dashboard re-render does not rebuild every
+    // cover; a memo component is still a valid view override.
+    expect(views.override).toHaveBeenCalledWith(
+      'dashboard.serverCard',
+      expect.objectContaining({ $$typeof: Symbol.for('react.memo') })
+    );
     expect(views.override).toHaveBeenCalledWith('dashboard.serverList', expect.any(Function));
     expect(dispatchEvent).toHaveBeenCalledTimes(2);
     expect((dispatchEvent.mock.calls[0][0] as CustomEvent).detail).toMatchObject({ version: 1 });

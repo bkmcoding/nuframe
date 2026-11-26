@@ -51,14 +51,20 @@ describe('resolveHero', () => {
     expect(hero.suffix).toBeUndefined();
   });
 
-  it('falls back to uptime when the count is stale — never shows a stale number as live', () => {
+  it('keeps an expired count visible and marks it stale instead of falling back to uptime', () => {
     const hero = resolveHero({
       state: 'running',
       players: { online: 12, max: 40, fetchedAt: NOW - DEFAULT_MAX_AGE_MS - 1000 },
       uptimeMs: 2 * 3_600_000,
       now: NOW,
     });
-    expect(hero).toMatchObject({ label: 'Uptime', value: '2h', source: 'uptime' });
+    expect(hero).toMatchObject({
+      label: 'Players online',
+      value: '12',
+      suffix: ' / 40',
+      source: 'players',
+      stale: true,
+    });
   });
 
   it('treats panel-supplied counts (no timestamp) as fresh', () => {
