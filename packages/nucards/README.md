@@ -10,13 +10,13 @@ Part of the **NuPanel Modular Extension Suite**.
 
 ## Features
 
-- **Game artwork**: a seeded cover generated per server (unique even when two servers run the same game), Steam key art for supported titles (opt-in), Modrinth pack art, and per-server or per-game custom image URLs.
+- **Game artwork**: a seeded cover generated per server (unique even when two servers run the same game), Steam key art for supported titles (opt-in), Modrinth and CurseForge pack art, and per-server or per-game custom image URLs.
 - **Custom description banners**: server owners can set their own card background with a `[banner: https://...]` tag in the server description — no migrations, no backend.
 - **Telemetry at a glance**: status chip (running, starting, stopping, offline, loading or the exact unavailable reason), players online, and CPU / memory / disk with a single meter under memory.
 - **Responsive grid**: cards use an intrinsic 320px minimum, so a wide dashboard shows several per row and a phone shows one; hover is a gentle lift with a border highlight and reduced-motion support.
 - **Scoped styling**: every class is prefixed `ncd-`, with no Tailwind preflight and no host overrides.
 - **Standalone fallbacks**: fully operational whether installed independently or alongside the active `NuFrame` theme.
-- **Admin artwork page**: **Admin → NuCards** searches Modrinth with loader/version filters, sorting and load-more, then attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs. Rows without a pack are marked **No pack linked** instead of pretending a lookup is configured.
+- **Admin artwork page**: **Admin → NuCards** searches Modrinth or CurseForge with loader/version filters, sorting and load-more, then attaches a pack (or a custom background URL) to any server, so packs dragged in by hand get real artwork without typing slugs. Rows without a pack are marked **No pack linked** instead of pretending a lookup is configured.
 - **Game overrides**: point one server, or every server with a given egg, at a catalogue game key or a Steam app id from the same admin table — the answer for renamed, private or repackaged eggs.
 - **Shared visuals bridge**: publishes a versioned visual store and one batched, cache-first endpoint for NuNav. NuNav can show matching icons and backgrounds without importing NuCards or making its own endpoint request.
 
@@ -37,23 +37,25 @@ Part of the **NuPanel Modular Extension Suite**.
 
 Optional config keys control where card backgrounds come from. All are read from the extension config at startup; unset keys fall back to each server's seeded cover, so a fresh install needs no configuration at all and no two cards repeat.
 
-The settings are declared by the extension's PHP provider and appear in **Admin → Extensions → NuCards**. Changes reach the cards after a page reload. Two per-server maps (`art` and `modpack`) are also editable from **Admin → NuCards**, which is the easier path when there are more than a couple of servers.
+The settings are declared by the extension's PHP provider and appear in **Admin → Extensions → NuCards**. Changes reach the cards after a page reload. Three per-server maps (`art`, `modpack` and `curseforge`) are also editable from **Admin → NuCards**, which is the easier path when there are more than a couple of servers.
 
 ### Admin → NuCards
 
 `/panel/nucards` lists every server with a filter by name, UUID or egg. Each row has three independent actions:
 
 - **Set game** stores a `game` entry for this server, or for every server using its egg, as a catalogue game key (which sets label, glyph, palette and cover) or a Steam app id (which adds key art only). **Clear** removes the entry. See [`game` — override the detected game](#game--override-the-detected-game).
-- **Choose pack** searches Modrinth modpacks live and stores the chosen slug in `modpack[<uuid>]`. The picker returns 20 results at a time with **Load more**, and filters by loader and Minecraft version with relevance/downloads/follows/newest/updated sorting. This is the reliable answer for packs that were installed by hand (dropped in by zip/Java), where no egg or file name identifies them. When search cannot find a renamed pack, the dialog also accepts a Modrinth slug, project id, or a pasted `https://modrinth.com/modpack/…` URL; the project is confirmed before saving so a typo cannot be stored.
-- **Set URL** stores an `https://` image in `art[<uuid>]`, previewed before saving, and **Remove** clears it.
+- **Choose pack** opens a picker with **Modrinth** and **CurseForge** tabs. The Modrinth tab stores a slug in `modpack[<uuid>]`; the CurseForge tab stores a slug or numeric project id in `curseforge[<uuid>]`. Both tabs return 20 results at a time with **Load more**, and filter by loader and Minecraft version with relevance/downloads/newest/updated sorting. This is the reliable answer for packs that were installed by hand (dropped in by zip/Java), where no egg or file name identifies them. When search cannot find a renamed pack, the dialog also accepts a slug, project id, or a pasted project URL; the project is confirmed before saving so a typo cannot be stored.
+- **Set URL** stores an `https://` image in `art[<uuid>]`, previewed before saving, and **Remove** clears it. If CurseForge artwork is missing or the keyless lookup is failing, this button is labelled **Set fallback** so the existing manual background path is one click away.
 
-Both writes go through `/api/admin/extensions/nucards` and land in the extension settings store, so they apply to everyone who views the dashboard — no migration, no per-card request. The page also shows a one-click **Enable Modrinth artwork** action when `artSource` does not include `modrinth`, because picked packs have no effect until it does.
+Every write goes through `/api/admin/extensions/nucards` and lands in the extension settings store, so it applies to everyone who views the dashboard — no migration, no per-card request. The page also shows a one-click **Enable Modrinth artwork** or **Enable CurseForge artwork** action when `artSource` does not include that provider, because picked packs have no effect until it does.
 
-When Modrinth is on, rows with no explicit pack mapping say **No pack linked**; automatic egg detection may still supply artwork. A note above the table counts those rows in the current view and explains whether server-name detection is available; it does not invent a pack for a server that has none.
+When either catalogue is on, rows with no explicit pack mapping say **No pack linked**; automatic egg detection may still supply artwork. A note above the table counts those rows in the current view and explains whether server-name detection is available; it does not invent a pack for a server that has none.
+
+The page also reports the cached CurseForge state for every server that resolves to a CurseForge pack. **CurseForge lookup failed** means a recent warm attempt could not reach `curse.tools`; **CurseForge art not cached** means the pack has not been warmed yet. Cached CurseForge artwork and the manual `art` background continue to render, and affected rows offer **Set fallback** through the same background-URL dialog. This status is read from the extension cache and never makes a third-party request from the admin page.
 
 Only root administrators can open admin screens, so the page is safe to leave enabled on a shared panel.
 
-Both maps are ordinary frontend settings stored as JSON text, so the Panel's own **Admin → Extensions** form shows them as textareas for bulk edits. The NuCards page is the normal way to change one server; the textarea is for pasting a whole map at once.
+All three maps are ordinary frontend settings stored as JSON text, so the Panel's own **Admin → Extensions** form shows them as textareas for bulk edits. The NuCards page is the normal way to change one server; the textarea is for pasting a whole map at once.
 
 Artwork is resolved in this order, stopping at the first usable hit:
 
@@ -69,15 +71,17 @@ If an image fails to load (blocked by CSP, deleted, blocked network), the card d
 
 All URLs must be `https://`. `http://`, `data:` and relative URLs are ignored.
 
-### `artSource` — turn on Steam artwork
+### `artSource` — turn on third-party artwork
 
-`"preset"` (default), `"steam"` or `"modrinth"` — a single value or a list such as `["preset", "steam", "modrinth"]`. Steam and Modrinth are the only options that make requests to a third party, so both are off unless you ask for them.
+`"preset"` (default), `"steam"`, `"modrinth"` or `"curseforge"` — a single value or a list such as `["preset", "steam", "modrinth", "curseforge"]`. Steam, Modrinth and CurseForge are the only options that make requests to a third party, so all three are off unless you ask for them.
+
+Enabling CurseForge fetches project metadata through the keyless `api.curse.tools` proxy and images from `media.forgecdn.net` or `edge.forgecdn.net`. That reveals viewers' IP addresses to those hosts. If the panel's CSP blocks either host, cards fall back to their seeded covers instead of breaking.
 
 ```json
 { "artSource": "steam" }
 ```
 
-Enabling it fetches `header.jpg` from Valve's CDN for supported games, which reveals your panel viewers' IP addresses to Valve. Two practical limits:
+Enabling Steam art fetches `header.jpg` from Valve's CDN for supported games, which reveals your panel viewers' IP addresses to Valve. Two practical limits:
 
 - **CSP**: if the panel's `img-src` policy blocks `shared.fastly.steamstatic.com`, the cards silently fall back to their seeded covers. Nothing breaks, you just get the bundled art.
 - **Coverage**: Steam publishes wide key art only — a 460×215 `header.jpg` and a wide wordmark logo, never a square icon — so Steam can back a card's background but can never fill its 34px identity tile. The catalogue below supplies key art for 33 titles (Rust, ARK, Valheim, Palworld, 7 Days to Die, Terraria, Garry's Mod, Project Zomboid, DayZ, Satisfactory, Squad, Counter-Strike 2, Conan Exiles, The Forest, V Rising, Team Fortress 2, Left 4 Dead 2, Unturned, Arma 3, Space Engineers, Barotrauma, Factorio, RimWorld, Don't Starve Together, Starbound, Astroneer, No Man's Sky, Enshrouded, Grounded, Icarus, Eco, Stationeers, Core Keeper). Everything else keeps our own generated art — see [Game identity and our own artwork](#game-identity-and-our-own-artwork).
@@ -191,13 +195,50 @@ Each entry stores the project's **stable Modrinth id** next to its readable slug
 
 `npm run verify:modpack-slugs` resolves each entry by id, cross-checks that the slug still points at the same project, and reports drift: a stale slug or a dead id is a warning with the value to replace, while an entry that resolves by neither key — or has lost its icon — fails the run. Re-run it before a release.
 
-**Search fallback:** when an egg matches no bundled entry, the card asks Modrinth's modpack search once (cached for a day, misses for ten minutes) and uses the top result only if **every** meaningful word of the egg name appears in that title and **no other result** matches equally well. Loader words (`Fabric`, `Forge`, `NeoForge`, `Modpack`) and version numbers are ignored when comparing, and server platforms (`Paper`, `Vanilla`, `Rust`, …) are never searched at all.
+**Modrinth search fallback:** when an egg matches no bundled entry, the card asks Modrinth's modpack search once (cached for a day, misses for ten minutes) and uses the top result only if **every** meaningful word of the egg name appears in that title and **no other result** matches equally well. Loader words (`Fabric`, `Forge`, `NeoForge`, `Modpack`) and version numbers are ignored when comparing, and server platforms (`Paper`, `Vanilla`, `Rust`, …) are never searched at all.
 
 A partial, tied or weak match is discarded, and the card keeps its game glyph and seeded cover — a wrong pack's artwork is worse than no artwork. This tier never overrides the bundled map, `modpack` or `[modpack: …]`.
 
+### `curseforge` — CurseForge modpack art
+
+Maps a server UUID to a CurseForge project slug or numeric project id. This is the counterpart to `modpack` for the many packs that are published only on CurseForge: ATM9, ATM10, Vault Hunters, RLCraft, DawnCraft, the CurseForge Better MC editions and the rest of the bundled catalogue below.
+
+```json
+{
+  "artSource": ["preset", "curseforge"],
+  "curseforge": {
+    "3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88": "all-the-mods-9"
+  }
+}
+```
+
+Server owners can set this themselves with `[modpack: curseforge:all-the-mods-9]` in the description; the unprefixed tag remains Modrinth. A configured value always wins over the tag, and the explicit CurseForge map wins over every other tier when CurseForge is enabled.
+
+**Manifest-first detection.** When CurseForge is enabled, `nucards:visuals:warm` reads `manifest.json` (at the server root or under `modpack/`) through Wings. If the manifest exposes the parent pack `projectID`, that numeric id is used directly and verified as a modpack. Standard CurseForge manifests usually list only child mod project ids, so the command then resolves the manifest’s real `name` with a strict exact-title or exact-slug match; near matches are rejected rather than guessed. The CurseForge app’s `minecraftinstance.json` `installedModpack.projectID` is used when present. The resolved identity is cached and sent to the card by the visual bridge, so the browser does not re-search a pack the manifest already identified.
+
+**Fallback auto-detection** covers 27 verified CurseForge packs, matched against the egg name and Docker image. It runs only when no explicit mapping, tag, or manifest target won:
+
+- **All the Mods:** ATM6, ATM8, ATM9, ATM9 Sky, ATM9 Expert, ATM9 No Frills, ATM10, ATM10 Sky, ATM11
+- **Vault Hunters:** Third Edition, Second Edition
+- **Adventure:** RLCraft, RLCraft Dregora, DawnCraft, Better MC (Forge BMC4, Fabric BMC2, NeoForge BMC5), The Pixelmon Modpack
+- **Create:** Create Astral, Create: Above and Beyond, Create: Arcane Engineering
+- **Skyblock / progression:** SkyFactory 4, SevTech: Ages, MeatballCraft, GreedyCraft, FTB Skies, FTB StoneBlock 3
+
+Specific variants are checked before their base pack, so `All the Mods 9 - To the Sky` maps to ATM9 Sky rather than ATM9.
+
+The project's icon replaces the tile glyph. Its first non-animated screenshot can become the card background, exactly as with Modrinth; a pack that has no screenshot (ATM9, for example) still gets its icon. CurseForge project ids are stable, so each entry stores the numeric id next to its slug. Lookups try the id first and fall back to the slug. The browser cache holds hits for a day and misses for ten minutes per key.
+
+A standard CurseForge manifest is not a reliable parent-pack identity: its `files[].projectID` entries identify child mods, not the pack itself. NuCards therefore promotes only an explicit parent id from the manifest or CurseForge instance metadata; otherwise it resolves the manifest’s pack name and keeps the catalogue as the final fallback. Run `php artisan nucards:visuals:warm --force` after adding or replacing a server pack.
+
+**Search fallback:** when an egg matches no bundled entry, the card asks CurseForge's modpack search once, sorted by downloads. CurseForge search is fuzzier than Modrinth's, so the fallback is stricter: every meaningful word of the query must appear in a candidate title, a single-word query must be at least seven characters, and any tie is rejected. The bundled map resolves common variant families; use the admin picker for an unbundled variant. Number words are compared as numbers, so `Vault Hunters 3` matches `Vault Hunters Third Edition`.
+
+A partial or weak match is discarded, and the card keeps its game glyph and seeded cover — a wrong pack's artwork is worse than no artwork. This tier never overrides the bundled map, `curseforge` or `[modpack: curseforge: …]`.
+
+**Limitation:** the official CurseForge API requires an API key and cannot be used from a browser, so NuCards uses the keyless `api.curse.tools` proxy. If that proxy is unavailable, cards keep any cached CurseForge art and otherwise use their seeded covers; the admin picker reports the failed search instead of storing a guess, and **Admin → NuCards** marks servers whose CurseForge metadata could not be cached. A fallback background URL can be set for those servers without waiting for the proxy to recover. Bundled CurseForge slugs are verified by hand against the live API; `npm run verify:modpack-slugs` covers only the Modrinth catalogue.
+
 ### `detectByName` — opt-in server-name fallback
 
-Off by default. When enabled, a card that still has no pack after config, description tags, the bundled map and the egg search may search Modrinth using meaningful words from the **server name**. It is deliberately stricter than the egg fallback:
+Off by default. When enabled, a card that still has no pack after config, description tags, the bundled maps and the egg search may search the enabled catalogues using meaningful words from the **server name**. It is deliberately stricter than the egg fallback:
 
 - It still requires every meaningful word to appear in exactly one candidate title; ties and partial matches are rejected.
 - A single-word match must be at least seven characters, so a server called `Atlas` cannot inherit a pack tile while `Cobblemon` or `RLCraft` can.
@@ -205,12 +246,12 @@ Off by default. When enabled, a card that still has no pack after config, descri
 - It only runs for Minecraft or unidentified eggs; a Rust server briefly named after a pack cannot inherit Minecraft art.
 
 ```json
-{ "artSource": ["preset", "modrinth"], "detectByName": true }
+{ "artSource": ["preset", "modrinth", "curseforge"], "detectByName": true }
 ```
 
-Name results have their own cache, so a loose egg match is never reused as a name match. If no strong result exists, the preset cover remains and the tile title says that no Modrinth pack is linked.
+Name results have their own cache, so a loose egg match is never reused as a name match. If no strong result exists, the preset cover remains and the tile title says that no modpack is linked.
 
-**Reality check:** several very popular packs — ATM9, ATM10, Vault Hunters, RLCraft, and the CurseForge editions of Better MC — are CurseForge-only (or named differently) on Modrinth, so no automatic mapping exists for them. For those, set `modpack` explicitly if the pack exists on Modrinth under another name, or use `art` / `artByEgg` with your own image.
+**Reality check:** bundled detection and the keyless CurseForge search now cover the most common CurseForge-only packs, but catalogue search is not a guarantee. A renamed pack, a private pack or one missing from both catalogues still needs an explicit `modpack` / `curseforge` entry, or `art` / `artByEgg` with your own image.
 
 ---
 
@@ -274,7 +315,7 @@ These live in the same config and are usually set once, panel-wide:
 ## Shared visuals bridge (Phase 1)
 
 NuCards owns the visual data; NuNav only reads it. The dashboard request never
-performs a third-party Modrinth lookup.
+performs a third-party catalogue lookup.
 
 ### Client store
 
@@ -314,9 +355,11 @@ used to probe another account's servers.
   `servers` object keyed by UUID. An empty `servers` object means no requested
   server had a visual; it is not an error.
 - The server builds background candidates from local config, the server
-  description's banner tag, optional Steam art and cached Modrinth metadata. It
-  reads no JAR files and makes no third-party request while serving the
-  endpoint.
+  description's banner tag, optional Steam art and cached Modrinth metadata.
+  It also publishes the resolved `modpack` identity (including
+  `source: "manifest"`), so the card does not fall back to a different local
+  match when Wings supplied a manifest target. It reads no JAR files and makes
+  no third-party request while serving the endpoint.
 - `pluginIcons` contains entries only when the user has `file.read` permission
   for that server; otherwise it is empty and `capabilities.plugins` is `false`.
 
@@ -340,6 +383,12 @@ Example response:
         ]
       },
       "icon": null,
+      "modpack": {
+        "provider": "curseforge",
+        "id": "715572",
+        "slug": null,
+        "source": "manifest"
+      },
       "pluginIcons": [],
       "capabilities": { "plugins": true }
     }
@@ -363,9 +412,9 @@ Because the endpoint is cache-first, third-party metadata is warmed explicitly:
 # Warm every server
 php artisan nucards:visuals:warm
 
-# Warm one server by UUID or identifier
+# Warm one server by UUID, short identifier, or exact name
 php artisan nucards:visuals:warm 3f2a9c1e-8b4d-4f6a-9e0c-7d5b2a1c4e88
-php artisan nucards:visuals:warm atlas
+php artisan nucards:visuals:warm "Atlas SMP"
 
 # Re-read the plugin manifest instead of using its short cache
 php artisan nucards:visuals:warm atlas --force
@@ -373,8 +422,9 @@ php artisan nucards:visuals:warm atlas --force
 
 For each selected server the command:
 
-1. resolves a configured or auto-detected Modrinth modpack, when present, and
-   caches its project metadata (icon, gallery image and title);
+1. resolves a configured, manifest-derived, or fallback-detected Modrinth or
+   CurseForge modpack, when present, and caches its project metadata (icon,
+   gallery image and title);
 2. when the egg is not in the game catalogue and `steam` is enabled, searches
    Valve's store for one unambiguous app id and caches the hit or miss;
 3. reads `.nucards/plugins.json` through Wings, if present; and

@@ -18,18 +18,16 @@
  * purpose; they go through `[modpack: …]` or `config.modpack[uuid]`.
  */
 
+import type { ModpackRef } from './modpackTypes';
+
+export type { ModpackRef } from './modpackTypes';
+
 export interface ModpackEntry {
   /** Matched against egg name and docker image. */
   match: RegExp;
   /** Stable Modrinth project id. */
   id: string;
   /** Human-readable slug, used as the fallback when the id lookup fails. */
-  slug: string;
-}
-
-/** A resolved reference: id and/or slug, at least one set. */
-export interface ModpackRef {
-  id: string;
   slug: string;
 }
 
@@ -63,7 +61,9 @@ export function matchModpack(eggName?: string, dockerImage?: string): ModpackRef
   const haystack = `${eggName ?? ''} ${dockerImage ?? ''}`;
   if (!haystack.trim()) return null;
   for (const entry of MODPACK_ENTRIES) {
-    if (entry.match.test(haystack)) return { id: entry.id, slug: entry.slug };
+    if (entry.match.test(haystack)) {
+      return { provider: 'modrinth', id: entry.id, slug: entry.slug };
+    }
   }
   return null;
 }

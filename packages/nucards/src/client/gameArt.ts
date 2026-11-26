@@ -18,9 +18,9 @@
 
 import { catalogEntry } from './gameCatalog';
 
-export type ArtSource = 'preset' | 'steam' | 'modrinth';
+export type ArtSource = 'preset' | 'steam' | 'modrinth' | 'curseforge';
 
-export const ART_SOURCES: readonly ArtSource[] = ['preset', 'steam', 'modrinth'];
+export const ART_SOURCES: readonly ArtSource[] = ['preset', 'steam', 'modrinth', 'curseforge'];
 
 export function steamAppId(gameKey: string | null): number | null {
   if (!gameKey) return null;

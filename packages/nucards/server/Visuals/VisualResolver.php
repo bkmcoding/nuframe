@@ -13,7 +13,10 @@ use Pterodactyl\Models\Server;
  */
 final class VisualResolver
 {
-    public function __construct(private readonly ModrinthClient $modrinth) {}
+    public function __construct(
+        private readonly ModrinthClient $modrinth,
+        private readonly CurseForgeClient $curseforge
+    ) {}
 
     /**
      * @return array{
@@ -21,6 +24,7 @@ final class VisualResolver
      *   identity: array{label: string, glyph: string, gameKey: string|null},
      *   background: array{candidates: list<array{url: string, source: string}>},
      *   icon: array{url: string, source: string}|null,
+     *   modpack: array{provider: string, id: string|null, slug: string|null, source: string}|null,
      *   pluginIcons: list<array{projectId: string, iconUrl: string, name: string, verified: bool}>,
      *   capabilities: array{plugins: bool}
      * }
@@ -70,10 +74,17 @@ final class VisualResolver
             }
         }
 
-        $target = ModpackCatalog::targetFor($server, $settings);
-        $project = $settings->hasArtSource('modrinth') && $target !== null
-            ? $this->modrinth->cachedProject($target)
-            : null;
+        $target = ModpackCatalog::targetFor(
+            $server,
+            $settings,
+            CurseForgeManifestReader::cachedTarget($server->uuid)
+        );
+        $project = null;
+        if ($target !== null) {
+            $project = $target['provider'] === 'curseforge'
+                ? $this->curseforge->cachedProject($target)
+                : $this->modrinth->cachedProject($target);
+        }
 
         if ($project !== null && $project['galleryUrl'] !== null) {
             $push($project['galleryUrl'], 'modpack');
@@ -81,6 +92,15 @@ final class VisualResolver
 
         $icon = $project !== null && $project['iconUrl'] !== null
             ? ['url' => $project['iconUrl'], 'source' => 'modpack']
+            : null;
+
+        $modpack = $target !== null
+            ? [
+                'provider' => $target['provider'],
+                'id' => $target['id'],
+                'slug' => $target['slug'],
+                'source' => $target['source'],
+            ]
             : null;
 
         $pluginIcons = [];
@@ -122,7 +142,8 @@ final class VisualResolver
             'egg' => $server->egg?->name,
             'tags' => $server->tagSlugs(),
             'startup' => $server->startup,
-            'modpack' => $project['revision'] ?? null,
+            'modpack' => $modpack,
+            'modpackProject' => $project['revision'] ?? null,
             'steam' => $steamAppId,
             'plugins' => $pluginIcons,
             'pluginPermission' => $canReadPlugins,
@@ -133,6 +154,7 @@ final class VisualResolver
             'identity' => $identity,
             'background' => ['candidates' => $candidates],
             'icon' => $icon,
+            'modpack' => $modpack,
             'pluginIcons' => $pluginIcons,
             'capabilities' => ['plugins' => $canReadPlugins],
         ];

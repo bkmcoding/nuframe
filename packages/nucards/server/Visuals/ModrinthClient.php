@@ -13,82 +13,30 @@ use Throwable;
  * `VisualsController` reads cache entries; this client only runs from the
  * `nucards:visuals:warm` command.
  */
-final class ModrinthClient
+final class ModrinthClient extends CachedProjectClient
 {
     private const API = 'https://api.modrinth.com/v2';
-    private const USER_AGENT = 'NuCards/1.1 (+https://github.com/bkmcoding/nuframe)';
-    private const PROJECT_TTL_MINUTES = 24 * 60;
-    private const FAILURE_TTL_MINUTES = 12;
     private const MAX_PLUGIN_ICONS = 8;
 
-    /**
-     * @param  array{id: string|null, slug: string|null}  $target
-     * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
-     */
-    public function cachedProject(array $target): ?array
+    protected function cachePrefix(): string
     {
-        foreach ($this->keys($target) as $key) {
-            $cached = Cache::get($this->projectCacheKey($key));
-            if (is_array($cached)) {
-                return $cached;
-            }
-        }
-
-        return null;
+        return 'nucards:modrinth';
     }
 
-    /**
-     * @param  array{id: string|null, slug: string|null}  $target
-     * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
-     */
-    public function warmProject(array $target): ?array
+    protected function resolveProject(string $key): ?array
     {
-        $cached = $this->cachedProject($target);
-        if ($cached !== null) {
-            return $cached;
+        $response = Http::withHeaders(['User-Agent' => self::USER_AGENT])
+            ->acceptJson()
+            ->timeout(5)
+            ->get(self::API.'/project/'.rawurlencode($key));
+
+        if (! $response->successful()) {
+            return null;
         }
 
-        foreach ($this->keys($target) as $key) {
-            if (Cache::has($this->failureCacheKey($key))) {
-                continue;
-            }
+        $project = $response->json();
 
-            try {
-                $response = Http::withHeaders(['User-Agent' => self::USER_AGENT])
-                    ->acceptJson()
-                    ->timeout(5)
-                    ->get(self::API.'/project/'.rawurlencode($key));
-
-                if (! $response->successful()) {
-                    Cache::put($this->failureCacheKey($key), true, now()->addMinutes(self::FAILURE_TTL_MINUTES));
-                    continue;
-                }
-
-                $project = $response->json();
-                if (! is_array($project)) {
-                    Cache::put($this->failureCacheKey($key), true, now()->addMinutes(self::FAILURE_TTL_MINUTES));
-                    continue;
-                }
-
-                $normalized = $this->normalizeProject($project, $key);
-                if ($normalized === null) {
-                    Cache::put($this->failureCacheKey($key), true, now()->addMinutes(self::FAILURE_TTL_MINUTES));
-                    continue;
-                }
-
-                Cache::put(
-                    $this->projectCacheKey($key),
-                    $normalized,
-                    now()->addMinutes(self::PROJECT_TTL_MINUTES)
-                );
-
-                return $normalized;
-            } catch (Throwable) {
-                Cache::put($this->failureCacheKey($key), true, now()->addMinutes(self::FAILURE_TTL_MINUTES));
-            }
-        }
-
-        return null;
+        return is_array($project) ? $this->normalizeProject($project, $key) : null;
     }
 
     /**
@@ -289,27 +237,5 @@ final class ModrinthClient
         }
 
         return null;
-    }
-
-    /**
-     * @param  array{id: string|null, slug: string|null}  $target
-     * @return list<string>
-     */
-    private function keys(array $target): array
-    {
-        return array_values(array_unique(array_filter(
-            [$target['id'], $target['slug']],
-            static fn (mixed $value): bool => is_string($value) && $value !== ''
-        )));
-    }
-
-    private function projectCacheKey(string $key): string
-    {
-        return 'nucards:modrinth:project:'.mb_strtolower($key);
-    }
-
-    private function failureCacheKey(string $key): string
-    {
-        return 'nucards:modrinth:miss:'.mb_strtolower($key);
     }
 }

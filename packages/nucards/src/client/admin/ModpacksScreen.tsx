@@ -11,30 +11,41 @@ import {
   MODPACK_LOADER_OPTIONS,
   MODPACK_PAGE_SIZE,
   MODPACK_SORT_OPTIONS,
+  curseforgeFallbackMessage,
+  curseforgeSearchUrl,
   formatDownloadCount,
   isHttpsImageUrl,
   mergeModpackHits,
   modpackSearchUrl,
   parseAdminServers,
+  parseCurseForgeHits,
+  parseCurseForgeInput,
+  parseCurseForgeProject,
+  parseCurseForgeSearch,
   parseModpackInput,
   parseModpackProject,
   parseModpackSearch,
-  withModrinth,
+  withArtSource,
   type AdminServer,
   type GameScope,
   type ModpackHit,
+  type ModpackProvider,
   type ModpackSort,
 } from './modpacks';
 
 const API = '/api/admin/extensions/nucards';
+const PROVIDER_LABEL: Record<ModpackProvider, string> = {
+  modrinth: 'Modrinth',
+  curseforge: 'CurseForge',
+};
 
 /**
  * Admin → NuCards.
  *
- * Lists servers, then lets an administrator attach a Modrinth modpack or a
- * custom background URL to any of them. Both are stored by the extension's
- * backend in the same map the card reads from `config`, so a manually
- * installed pack can get real artwork without touching a slug by hand.
+ * Lists servers, then lets an administrator attach a Modrinth or CurseForge
+ * modpack, or a custom background URL, to any of them. Each map is stored by
+ * the extension's backend where the card reads it from `config`, so a manually
+ * installed pack gets real artwork without touching a slug by hand.
  */
 export default function ModpacksScreen() {
   const [rows, setRows] = useState<AdminServer[]>([]);
@@ -45,10 +56,26 @@ export default function ModpacksScreen() {
   const [artFor, setArtFor] = useState<AdminServer | null>(null);
   const [gameFor, setGameFor] = useState<AdminServer | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
-  const [modrinthOn, setModrinthOn] = useState(() => resolveArtSources().includes('modrinth'));
-  const [enabling, setEnabling] = useState(false);
+  // Keep the enabled source list in one piece of state: enabling both providers
+  // in a row must not let the second write drop the first.
+  const [sources, setSources] = useState<string[]>(() => resolveArtSources());
+  const modrinthOn = sources.includes('modrinth');
+  const curseforgeOn = sources.includes('curseforge');
+  const [enabling, setEnabling] = useState<ModpackProvider | null>(null);
   const detectByName = resolveDetectByName();
-  const unlinkedCount = rows.filter((row) => !row.modpack).length;
+  const unlinkedCount = rows.filter((row) => !row.modpack && !row.curseforge).length;
+  // A manual background is already a working fallback, so it is not counted
+  // as an outstanding CurseForge problem.
+  const curseforgeUnavailable = rows.filter(
+    (row) => !row.art && row.curseforgeStatus === 'unavailable'
+  ).length;
+  const curseforgeMissing = rows.filter(
+    (row) => !row.art && row.curseforgeStatus === 'missing'
+  ).length;
+  const curseforgeFallbackText = curseforgeFallbackMessage(
+    curseforgeUnavailable,
+    curseforgeMissing
+  );
 
   // The API searches the whole panel, so the 50-row limit is a page, not a
   // filter. Typing asks the backend instead of hiding loaded rows.
@@ -92,6 +119,7 @@ export default function ModpacksScreen() {
     server: AdminServer,
     patch: {
       modpack?: string | null;
+      curseforge?: string | null;
       art?: string | null;
       game?: string | null;
       gameScope?: GameScope;
@@ -99,9 +127,14 @@ export default function ModpacksScreen() {
   ): Promise<boolean> => {
     try {
       const { data } = await http.put<
-        Partial<Pick<AdminServer, 'modpack' | 'art' | 'game' | 'gameScope'>>
+        Partial<Pick<AdminServer, 'modpack' | 'curseforge' | 'art' | 'game' | 'gameScope'>>
       >(`${API}/servers/${server.uuid}`, patch);
-      patchRow(server.uuid, data);
+      // A changed or cleared CurseForge mapping invalidates the old status;
+      // leave it unknown until the next server-list load reports fresh cache.
+      patchRow(
+        server.uuid,
+        patch.curseforge !== undefined ? { ...data, curseforgeStatus: null } : data
+      );
       return true;
     } catch (error) {
       toast.error(httpErrorToHuman(error));
@@ -109,35 +142,42 @@ export default function ModpacksScreen() {
     }
   };
 
-  const clearField = async (server: AdminServer, field: 'modpack' | 'art' | 'game') => {
+  const clearField = async (
+    server: AdminServer,
+    field: 'modpack' | 'curseforge' | 'art' | 'game'
+  ) => {
     const patch =
-      field === 'modpack'
-        ? { modpack: null }
-        : field === 'art'
-          ? { art: null }
-          : { game: null, gameScope: server.gameScope ?? ('server' as const) };
-
+      field === 'curseforge'
+        ? { curseforge: null }
+        : field === 'modpack'
+          ? { modpack: null }
+          : field === 'art'
+            ? { art: null }
+            : { game: null, gameScope: server.gameScope ?? ('server' as const) };
     if (await save(server, patch)) {
       toast.success(
-        field === 'modpack'
-          ? 'Modpack cleared.'
-          : field === 'art'
-            ? 'Background cleared.'
-            : 'Game override cleared.'
+        field === 'curseforge'
+          ? 'CurseForge pack cleared.'
+          : field === 'modpack'
+            ? 'Modpack cleared.'
+            : field === 'art'
+              ? 'Background cleared.'
+              : 'Game override cleared.'
       );
     }
   };
 
-  const enableModrinth = async () => {
-    setEnabling(true);
+  const enableSource = async (provider: ModpackProvider) => {
+    setEnabling(provider);
     try {
-      await http.put(`${API}/preferences`, { artSource: withModrinth(resolveArtSources()) });
-      setModrinthOn(true);
-      toast.success('Modrinth artwork enabled. Reload the Panel to apply it.');
+      const next = withArtSource(sources, provider);
+      await http.put(`${API}/preferences`, { artSource: next });
+      setSources(next);
+      toast.success(`${PROVIDER_LABEL[provider]} artwork enabled. Reload the Panel to apply it.`);
     } catch (cause) {
       toast.error(httpErrorToHuman(cause));
     } finally {
-      setEnabling(false);
+      setEnabling(null);
     }
   };
 
@@ -164,16 +204,41 @@ export default function ModpacksScreen() {
         </label>
       </header>
 
-      {!modrinthOn && (
+      {(!modrinthOn || !curseforgeOn) && (
         <div className="ncd-admin-note">
-          <span>Modrinth artwork is off, so picked packs will not render.</span>
-          <button type="button" className="ncd-admin-btn" onClick={enableModrinth} disabled={enabling}>
-            {enabling ? 'Enabling…' : 'Enable Modrinth artwork'}
-          </button>
+          <span>
+            {!modrinthOn && !curseforgeOn
+              ? 'Modpack artwork is off, so picked packs will not render.'
+              : `${
+                  !modrinthOn ? 'Modrinth' : 'CurseForge'
+                } artwork is off, so packs picked from it will not render.`}
+          </span>
+          <span className="ncd-admin-actions">
+            {!modrinthOn && (
+              <button
+                type="button"
+                className="ncd-admin-btn"
+                onClick={() => void enableSource('modrinth')}
+                disabled={enabling !== null}
+              >
+                {enabling === 'modrinth' ? 'Enabling…' : 'Enable Modrinth artwork'}
+              </button>
+            )}
+            {!curseforgeOn && (
+              <button
+                type="button"
+                className="ncd-admin-btn"
+                onClick={() => void enableSource('curseforge')}
+                disabled={enabling !== null}
+              >
+                {enabling === 'curseforge' ? 'Enabling…' : 'Enable CurseForge artwork'}
+              </button>
+            )}
+          </span>
         </div>
       )}
 
-      {modrinthOn && !loading && !error && unlinkedCount > 0 && (
+      {(modrinthOn || curseforgeOn) && !loading && !error && unlinkedCount > 0 && (
         <div className="ncd-admin-note ncd-admin-note-quiet">
           <span>
             <strong>{unlinkedCount}</strong> {unlinkedCount === 1 ? 'server has' : 'servers have'} no explicit pack link in this
@@ -183,6 +248,15 @@ export default function ModpacksScreen() {
             {detectByName
               ? 'Server-name detection is on. It only accepts one strong pack match after the egg lookup fails.'
               : 'Enable “Detect packs from server names” in Settings to also try server names.'}
+          </span>
+        </div>
+      )}
+
+      {!loading && !error && curseforgeFallbackText && (
+        <div className="ncd-admin-note ncd-admin-note-warn" role="status">
+          <span>{curseforgeFallbackText}</span>
+          <span className="ncd-admin-meta">
+            Use <strong>Set fallback</strong> in the Background column. It is the same per-server URL field as before.
           </span>
         </div>
       )}
@@ -214,23 +288,41 @@ export default function ModpacksScreen() {
               </div>
 
               <div role="cell" className="ncd-admin-cell">
-                <span className={server.modpack ? 'ncd-admin-value' : 'ncd-admin-missing'}>
-                  {server.modpack ?? 'No pack linked'}
+                <span className={server.curseforge || server.modpack ? 'ncd-admin-value' : 'ncd-admin-missing'}>
+                  {server.curseforge ?? server.modpack ?? 'No pack linked'}
                 </span>
-                {!server.modpack && (
+                {server.curseforge || server.modpack ? (
+                  <span className="ncd-admin-meta">
+                    {server.curseforge ? 'CurseForge' : 'Modrinth'}
+                  </span>
+                ) : (
                   <span className="ncd-admin-meta">
                     {detectByName ? 'Automatic egg/name lookup may apply' : 'Automatic egg lookup may apply'}
                   </span>
                 )}
+                {server.curseforgeStatus === 'unavailable' && (
+                  <span className="ncd-admin-error">
+                    {server.art
+                      ? 'CurseForge unavailable · manual background in use'
+                      : 'CurseForge lookup failed · preset artwork in use'}
+                  </span>
+                )}
+                {server.curseforgeStatus === 'missing' && (
+                  <span className="ncd-admin-warn">
+                    {server.art
+                      ? 'CurseForge art not cached · manual background in use'
+                      : 'CurseForge art not cached · run warm or set fallback'}
+                  </span>
+                )}
                 <span className="ncd-admin-actions">
                   <button type="button" className="ncd-admin-btn" onClick={() => setModpackFor(server)}>
-                    {server.modpack ? 'Change' : 'Choose pack'}
+                    {server.curseforge || server.modpack ? 'Change' : 'Choose pack'}
                   </button>
-                  {server.modpack && (
+                  {(server.curseforge || server.modpack) && (
                     <button
                       type="button"
                       className="ncd-admin-btn ncd-admin-btn-quiet"
-                      onClick={() => void clearField(server, 'modpack')}
+                      onClick={() => void clearField(server, server.curseforge ? 'curseforge' : 'modpack')}
                     >
                       Clear
                     </button>
@@ -271,7 +363,11 @@ export default function ModpacksScreen() {
                 </span>
                 <span className="ncd-admin-actions">
                   <button type="button" className="ncd-admin-btn" onClick={() => setArtFor(server)}>
-                    {server.art ? 'Change URL' : 'Set URL'}
+                    {server.art
+                      ? 'Change URL'
+                      : server.curseforgeStatus === 'unavailable' || server.curseforgeStatus === 'missing'
+                        ? 'Set fallback'
+                        : 'Set URL'}
                   </button>
                   {server.art && (
                     <button
@@ -293,8 +389,12 @@ export default function ModpacksScreen() {
         <PackDialog
           server={modpackFor}
           onClose={() => setModpackFor(null)}
-          onPick={async (hit) => {
-            if (await save(modpackFor, { modpack: hit.slug })) {
+          onPick={async (hit, provider) => {
+            const patch =
+              provider === 'curseforge'
+                ? { curseforge: hit.slug, modpack: null }
+                : { modpack: hit.slug, curseforge: null };
+            if (await save(modpackFor, patch)) {
               toast.success(`${hit.title} saved for ${modpackFor.name}.`);
               setModpackFor(null);
             }
@@ -372,8 +472,11 @@ function PackDialog({
 }: {
   server: AdminServer;
   onClose: () => void;
-  onPick: (hit: ModpackHit) => Promise<void>;
+  onPick: (hit: ModpackHit, provider: ModpackProvider) => Promise<void>;
 }) {
+  const [provider, setProvider] = useState<ModpackProvider>(
+    server.curseforge ? 'curseforge' : 'modrinth'
+  );
   const [query, setQuery] = useState('');
   const [loader, setLoader] = useState('');
   const [gameVersion, setGameVersion] = useState('');
@@ -388,6 +491,7 @@ function PackDialog({
   const [direct, setDirect] = useState('');
   const [directError, setDirectError] = useState<string | null>(null);
   const [resolving, setResolving] = useState(false);
+  const label = PROVIDER_LABEL[provider];
 
   const filtersActive = loader !== '' || gameVersion.trim() !== '' || sort !== 'relevance';
   const hasMore = hits.length > 0 && offset + MODPACK_PAGE_SIZE < totalHits;
@@ -408,20 +512,23 @@ function PackDialog({
       }
       setFailed(false);
 
+      const options = {
+        loader,
+        gameVersion,
+        sort,
+        offset,
+        limit: MODPACK_PAGE_SIZE,
+      };
+
       void fetch(
-        modpackSearchUrl(term, {
-          loader,
-          gameVersion,
-          sort,
-          offset,
-          limit: MODPACK_PAGE_SIZE,
-        }),
+        provider === 'curseforge' ? curseforgeSearchUrl(term, options) : modpackSearchUrl(term, options),
         { signal: controller.signal, headers: { Accept: 'application/json' } }
       )
         .then((response) => (response.ok ? response.json() : Promise.reject(new Error('search failed'))))
         .then((body) => {
           if (controller.signal.aborted) return;
-          const page = parseModpackSearch(body);
+          const page =
+            provider === 'curseforge' ? parseCurseForgeSearch(body) : parseModpackSearch(body);
           setHits((current) => (firstPage ? page.hits : mergeModpackHits(current, page.hits)));
           setTotalHits(page.totalHits);
         })
@@ -441,7 +548,7 @@ function PackDialog({
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, loader, gameVersion, sort, offset]);
+  }, [query, loader, gameVersion, sort, offset, provider]);
 
   const resetFilters = () => {
     setLoader('');
@@ -451,9 +558,14 @@ function PackDialog({
   };
 
   const submitDirect = async () => {
-    const ref = parseModpackInput(direct);
+    const ref =
+      provider === 'curseforge' ? parseCurseForgeInput(direct) : parseModpackInput(direct);
     if (!ref) {
-      setDirectError('Enter a Modrinth slug, 8-character id, or modrinth.com/modpack URL.');
+      setDirectError(
+        provider === 'curseforge'
+          ? 'Enter a CurseForge slug, numeric id, or curseforge.com/minecraft/modpacks URL.'
+          : 'Enter a Modrinth slug, 8-character id, or modrinth.com/modpack URL.'
+      );
       return;
     }
 
@@ -463,6 +575,37 @@ function PackDialog({
     try {
       // Confirm the project exists before saving, so a typo cannot leave a
       // card pointing at nothing.
+      if (provider === 'curseforge') {
+        const numeric = /^\d+$/.test(ref);
+        const url = numeric
+          ? `https://api.curse.tools/v1/mods/${encodeURIComponent(ref)}`
+          : `https://api.curse.tools/v1/mods/search?gameId=432&classId=4471&slug=${encodeURIComponent(ref)}&pageSize=20&sortField=2&sortOrder=desc`;
+        const response = await fetch(url, { headers: { Accept: 'application/json' } });
+
+        if (!response.ok) {
+          setDirectError(
+            response.status === 404
+              ? `No CurseForge modpack at \u201c${ref}\u201d.`
+              : 'CurseForge did not answer. Try again.'
+          );
+          return;
+        }
+
+        const body = await response.json();
+        const hit = numeric
+          ? parseCurseForgeProject(body)
+          : (parseCurseForgeHits(body).find(
+              (candidate) => candidate.slug.toLowerCase() === ref.toLowerCase()
+            ) ?? null);
+        if (!hit) {
+          setDirectError(`No CurseForge modpack at \u201c${ref}\u201d.`);
+          return;
+        }
+
+        await onPick(hit, 'curseforge');
+        return;
+      }
+
       const response = await fetch(`https://api.modrinth.com/v2/project/${encodeURIComponent(ref)}`, {
         headers: { Accept: 'application/json' },
       });
@@ -482,9 +625,9 @@ function PackDialog({
         return;
       }
 
-      await onPick(hit);
+      await onPick(hit, 'modrinth');
     } catch {
-      setDirectError('Could not reach Modrinth.');
+      setDirectError(`Could not reach ${label}.`);
     } finally {
       setResolving(false);
     }
@@ -492,8 +635,26 @@ function PackDialog({
 
   return (
     <Dialog title={`Modpack for ${server.name}`} onClose={onClose}>
+      <div className="ncd-admin-actions" role="tablist" aria-label="Modpack source">
+        {(['modrinth', 'curseforge'] as const).map((value) => (
+          <button
+            key={value}
+            type="button"
+            role="tab"
+            aria-selected={provider === value}
+            className={`ncd-admin-btn${provider === value ? ' ncd-admin-btn-primary' : ''}`}
+            onClick={() => {
+              setProvider(value);
+              setOffset(0);
+            }}
+          >
+            {PROVIDER_LABEL[value]}
+          </button>
+        ))}
+      </div>
+
       <label className="ncd-admin-field">
-        <span>Search Modrinth</span>
+        <span>Search {label}</span>
         <input
           type="search"
           autoFocus
@@ -502,7 +663,9 @@ function PackDialog({
             setQuery(event.target.value);
             setOffset(0);
           }}
-          placeholder="Pack name, e.g. Prominence II"
+          placeholder={
+            provider === 'curseforge' ? 'Pack name, e.g. All the Mods 9' : 'Pack name, e.g. Prominence II'
+          }
         />
       </label>
 
@@ -567,7 +730,7 @@ function PackDialog({
       <div className="ncd-admin-result-stats">
         <span>
           {searching
-            ? 'Searching Modrinth…'
+            ? `Searching ${label}…`
             : failed && hits.length === 0
               ? 'Search unavailable'
               : `${hits.length}${totalHits > hits.length ? ` of ${totalHits}` : ''} result${hits.length === 1 ? '' : 's'}`}
@@ -576,17 +739,25 @@ function PackDialog({
       </div>
 
       <div className="ncd-admin-results">
-        {searching && <p className="ncd-admin-muted">Searching Modrinth…</p>}
+        {searching && (
+          <p className="ncd-admin-muted">
+            Searching {label}…
+          </p>
+        )}
         {!searching && failed && (
           <p className="ncd-admin-error">
-            {hits.length > 0 ? 'Could not load more results.' : 'Modrinth search is unavailable right now.'}
+            {hits.length > 0
+              ? 'Could not load more results.'
+              : `${label} search is unavailable right now.`}
           </p>
         )}
         {!searching && !failed && hits.length === 0 && (
           <p className="ncd-admin-muted">
             {query.trim() || filtersActive
-              ? 'No modpack matched. Try fewer words, reset filters, or enter its Modrinth slug or URL below.'
-              : 'No popular modpacks returned. Enter a slug or Modrinth URL below.'}
+              ? `No modpack matched. Try fewer words, reset filters, or enter its ${
+                  label
+                } slug or URL below.`
+              : `No popular modpacks returned. Enter a slug or ${label} URL below.`}
           </p>
         )}
 
@@ -598,7 +769,7 @@ function PackDialog({
             disabled={picking !== null}
             onClick={() => {
               setPicking(hit.id);
-              void onPick(hit).finally(() => setPicking(null));
+              void onPick(hit, provider).finally(() => setPicking(null));
             }}
           >
             <span className="ncd-admin-hit-icon">
@@ -640,7 +811,9 @@ function PackDialog({
         }}
       >
         <label className="ncd-admin-field" htmlFor="ncd-direct-pack">
-          <span>Or enter a slug or Modrinth URL</span>
+          <span>
+            Or enter a slug or {label} URL
+          </span>
         </label>
         <span className="ncd-admin-inline">
           <input
@@ -651,7 +824,11 @@ function PackDialog({
               setDirect(event.target.value);
               setDirectError(null);
             }}
-            placeholder="cobblemon-fabric or https://modrinth.com/modpack/…"
+            placeholder={
+              provider === 'curseforge'
+                ? 'all-the-mods-9 or https://curseforge.com/minecraft/modpacks/…'
+                : 'cobblemon-fabric or https://modrinth.com/modpack/…'
+            }
           />
           <button type="submit" className="ncd-admin-btn" disabled={resolving}>
             {resolving ? 'Checking…' : 'Use'}

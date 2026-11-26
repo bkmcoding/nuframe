@@ -6,14 +6,20 @@
  */
 
 import { normalizeGameOverrideValue } from '../gameOverride';
+import type { ModpackProvider } from '../modpackTypes';
+
+export type { ModpackProvider } from '../modpackTypes';
 
 export type GameScope = 'server' | 'egg';
 
+export type CurseForgeStatus = 'ready' | 'missing' | 'unavailable';
 export interface AdminServer {
   uuid: string;
   name: string;
   egg: string | null;
   modpack: string | null;
+  curseforge: string | null;
+  curseforgeStatus: CurseForgeStatus | null;
   art: string | null;
   /** Effective game / Steam-app override for this row. */
   game: string | null;
@@ -75,25 +81,43 @@ const MODPACK_REF = /^[A-Za-z0-9][A-Za-z0-9_-]{1,63}$/;
 const LOADER_FACETS = new Set(['fabric', 'forge', 'neoforge', 'quilt']);
 const SORT_INDEXES = new Set<string>(MODPACK_SORT_OPTIONS.map((option) => option.value));
 
+/** CurseForge's numeric loader ids (1 Forge, 4 Fabric, 5 Quilt, 6 NeoForge). */
+const CURSEFORGE_LOADERS: Readonly<Record<string, number>> = {
+  forge: 1,
+  fabric: 4,
+  quilt: 5,
+  neoforge: 6,
+};
+
+/** CurseForge sortField ids: 2 popularity, 3 last updated, 6 total downloads. */
+const CURSEFORGE_SORT_FIELDS: Readonly<Record<ModpackSort, number>> = {
+  relevance: 2,
+  downloads: 6,
+  follows: 2,
+  newest: 3,
+  updated: 3,
+};
+
 export function isModpackRef(value: unknown): value is string {
   return typeof value === 'string' && MODPACK_REF.test(value.trim());
 }
 
-/**
- * A slug, a project id, or a pasted Modrinth URL — the fallback when search
- * cannot find a renamed pack. Returns the bare reference, or null.
- */
-export function parseModpackInput(value: string): string | null {
+/** A slug, numeric id, or pasted project URL; returns the bare reference. */
+function parseProjectInput(
+  value: string,
+  host: RegExp,
+  pathSegments: readonly string[]
+): string | null {
   const raw = value.trim();
   if (!raw) return null;
 
   if (/^https?:\/\//i.test(raw)) {
     try {
       const url = new URL(raw);
-      if (url.protocol !== 'https:' || !/^(www\.)?modrinth\.com$/i.test(url.hostname)) return null;
+      if (url.protocol !== 'https:' || !host.test(url.hostname)) return null;
 
       const parts = url.pathname.split('/').filter(Boolean);
-      const index = parts.findIndex((part) => part === 'modpack' || part === 'project');
+      const index = parts.findIndex((part) => pathSegments.includes(part));
       if (index === -1) return null;
 
       const ref = decodeURIComponent(parts[index + 1] ?? '').trim();
@@ -104,6 +128,45 @@ export function parseModpackInput(value: string): string | null {
   }
 
   return isModpackRef(raw) ? raw : null;
+}
+
+/** A Modrinth slug, id, or project URL. */
+export function parseModpackInput(value: string): string | null {
+  return parseProjectInput(value, /^(www\.)?modrinth\.com$/i, ['modpack', 'project']);
+}
+
+/**
+ * CurseForge project lookup through the same keyless proxy the cards use.
+ * The admin page shows raw results, so no conservative matching is applied.
+ */
+export function curseforgeSearchUrl(query: string, options: ModpackSearchOptions = {}): string {
+  const loader = (options.loader ?? '').trim().toLowerCase();
+  const gameVersion = (options.gameVersion ?? '').trim();
+  const sort = SORT_INDEXES.has(options.sort ?? '') ? (options.sort as ModpackSort) : 'relevance';
+  const limit = Math.min(Math.max(Math.floor(options.limit ?? MODPACK_PAGE_SIZE), 1), 50);
+  const offset = Math.max(Math.floor(options.offset ?? 0), 0);
+
+  const params = new URLSearchParams({
+    gameId: '432',
+    classId: '4471',
+    pageSize: String(limit),
+    index: String(offset),
+    sortField: String(CURSEFORGE_SORT_FIELDS[sort]),
+    sortOrder: 'desc',
+  });
+
+  if (query.trim()) params.set('searchFilter', query.trim());
+  if (gameVersion) params.set('gameVersion', gameVersion);
+  if (CURSEFORGE_LOADERS[loader] !== undefined) {
+    params.set('modLoaderType', String(CURSEFORGE_LOADERS[loader]));
+  }
+
+  return `https://api.curse.tools/v1/mods/search?${params.toString()}`;
+}
+
+/** A CurseForge slug, numeric id, or modpack URL. */
+export function parseCurseForgeInput(value: string): string | null {
+  return parseProjectInput(value, /^(www\.)?curseforge\.com$/i, ['modpacks']);
 }
 
 /** Only absolute https URLs are ever stored or rendered. */
@@ -210,6 +273,78 @@ export function parseModpackProject(payload: unknown): ModpackHit | null {
   return readHit(payload, 'id');
 }
 
+function readCurseForgeHit(row: unknown): ModpackHit | null {
+  if (!row || typeof row !== 'object') return null;
+  const value = row as Record<string, unknown>;
+  const rawId = value.id;
+  const id =
+    typeof rawId === 'number' && Number.isSafeInteger(rawId) && rawId > 0
+      ? String(rawId)
+      : typeof rawId === 'string' && /^\d{1,10}$/.test(rawId)
+        ? rawId
+        : null;
+  const slug = typeof value.slug === 'string' ? value.slug : null;
+  const title = typeof value.name === 'string' ? value.name : null;
+  if (!id || !slug || !title) return null;
+  // A project id can point at a mod; the picker only stores modpacks.
+  if (String(value.classId) !== '4471') return null;
+
+  const authors = Array.isArray(value.authors) ? value.authors : [];
+  const firstAuthor = authors[0] as Record<string, unknown> | undefined;
+  const logo = value.logo as Record<string, unknown> | undefined;
+  const rawIcon =
+    typeof logo?.thumbnailUrl === 'string'
+      ? logo.thumbnailUrl
+      : typeof logo?.url === 'string'
+        ? logo.url
+        : null;
+
+  const hit: ModpackHit = {
+    id,
+    slug,
+    title,
+    author: typeof firstAuthor?.name === 'string' ? firstAuthor.name : null,
+    iconUrl: rawIcon && isHttpsImageUrl(rawIcon) ? rawIcon : null,
+  };
+
+  if (typeof value.downloadCount === 'number' && Number.isFinite(value.downloadCount)) {
+    hit.downloads = value.downloadCount;
+  }
+
+  return hit;
+}
+
+/** Map one CurseForge search page into the rows the picker draws. */
+export function parseCurseForgeHits(payload: unknown): ModpackHit[] {
+  const rows = (payload as { data?: unknown } | null)?.data;
+  if (!Array.isArray(rows)) return [];
+
+  return rows.flatMap((row) => {
+    const hit = readCurseForgeHit(row);
+    return hit ? [hit] : [];
+  });
+}
+
+/** CurseForge search payload plus the total needed for load-more. */
+export function parseCurseForgeSearch(payload: unknown): ModpackSearchPage {
+  const hits = parseCurseForgeHits(payload);
+  const pagination = (payload as { pagination?: unknown } | null)?.pagination;
+  const total =
+    pagination && typeof pagination === 'object'
+      ? (pagination as { totalCount?: unknown }).totalCount
+      : undefined;
+
+  return {
+    hits,
+    totalHits: typeof total === 'number' && total >= 0 ? total : hits.length,
+  };
+}
+
+/** Map GET /v1/mods/{id}, used to confirm a typed id or slug. */
+export function parseCurseForgeProject(payload: unknown): ModpackHit | null {
+  return readCurseForgeHit((payload as { data?: unknown } | null)?.data);
+}
+
 /** Map GET /servers, dropping rows the panel could not have produced. */
 export function parseAdminServers(payload: unknown): AdminServer[] {
   const rows = (payload as { data?: unknown } | null)?.data;
@@ -219,12 +354,18 @@ export function parseAdminServers(payload: unknown): AdminServer[] {
     const value = (row ?? {}) as Record<string, unknown>;
     if (typeof value.uuid !== 'string' || typeof value.name !== 'string') return [];
 
+    const status = value.curseforgeStatus;
+    const curseforgeStatus: CurseForgeStatus | null =
+      status === 'ready' || status === 'missing' || status === 'unavailable' ? status : null;
+
     return [
       {
         uuid: value.uuid,
         name: value.name,
         egg: typeof value.egg === 'string' ? value.egg : null,
         modpack: isModpackRef(value.modpack) ? value.modpack.trim() : null,
+        curseforge: isModpackRef(value.curseforge) ? value.curseforge.trim() : null,
+        curseforgeStatus,
         art: isHttpsImageUrl(value.art) ? value.art : null,
         game: normalizeGameOverrideValue(value.game),
         gameScope: parseGameScope(value),
@@ -233,9 +374,37 @@ export function parseAdminServers(payload: unknown): AdminServer[] {
   });
 }
 
-/** Add Modrinth to the enabled sources without dropping the others. */
-export function withModrinth(sources: readonly string[]): string[] {
-  const allowed = ['preset', 'steam', 'modrinth'];
-  const next = sources.filter((source) => allowed.includes(source));
-  return next.includes('modrinth') ? next : [...next, 'modrinth'];
+/**
+ * One sentence for the admin notice. Rows with a manual background are
+ * excluded by the caller because that fallback is already working.
+ */
+export function curseforgeFallbackMessage(unavailable: number, missing: number): string | null {
+  const parts: string[] = [];
+
+  if (unavailable > 0) {
+    parts.push(
+      `${unavailable} ${
+        unavailable === 1 ? 'server could' : 'servers could'
+      } not load CurseForge artwork; curse.tools may be unavailable.`
+    );
+  }
+
+  if (missing > 0) {
+    parts.push(
+      `${missing} ${
+        missing === 1 ? 'server has' : 'servers have'
+      } no cached CurseForge artwork yet.`
+    );
+  }
+
+  return parts.length > 0
+    ? `${parts.join(' ')} Cached and manual artwork is unaffected. Run the warm command, or set a fallback image.`
+    : null;
+}
+
+/** Add one provider to the enabled sources without dropping the others. */
+export function withArtSource(sources: readonly string[], source: ModpackProvider): string[] {
+  const allowed = ['preset', 'steam', 'modrinth', 'curseforge'];
+  const next = sources.filter((value) => allowed.includes(value));
+  return next.includes(source) ? next : [...next, source];
 }

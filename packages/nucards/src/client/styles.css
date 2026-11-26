@@ -604,6 +604,7 @@
 .ncd-admin {
   display: grid;
   gap: 18px;
+  padding: 16px;
   color: var(--ncd-ink);
 }
 
@@ -669,6 +670,11 @@
 .ncd-admin-note-quiet {
   background: var(--ncd-surface-2);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ncd-ink) 8%, transparent);
+}
+
+.ncd-admin-note-warn {
+  background: color-mix(in srgb, var(--ncd-status-starting) 20%, var(--ncd-surface-2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ncd-status-starting) 35%, transparent);
 }
 
 .ncd-admin-table {
@@ -748,6 +754,11 @@
   margin: 0;
   font-size: 12.5px;
   color: var(--ncd-status-stopping);
+}
+
+.ncd-admin-warn {
+  font-size: 11.5px;
+  color: var(--ncd-status-starting);
 }
 
 .ncd-admin-actions {
