@@ -4,7 +4,7 @@ import {
   classifyLine,
   countLogCategories,
   extractLogTimestamp,
-  filterLogLines,
+  filterLogEntries,
   formatLogCopy,
   highlightSegments,
   isContinuationLine,
@@ -83,7 +83,7 @@ export function ConsoleLogSection({
   const bodyRef = useRef<HTMLDivElement>(null);
   const lastCountRef = useRef(0);
   const {
-    lines,
+    entries,
     loading,
     refreshing,
     error,
@@ -93,10 +93,13 @@ export function ConsoleLogSection({
   } = useConsoleLogs(server, bufferLimit);
 
   const filtered = useMemo(
-    () => filterLogLines(lines, category, query),
-    [category, lines, query]
+    () => filterLogEntries(entries, category, query),
+    [category, entries, query]
   );
-  const counts = useMemo(() => countLogCategories(lines), [lines]);
+  const counts = useMemo(
+    () => countLogCategories(entries.map((entry) => entry.text)),
+    [entries]
+  );
   const status = live ? 'Live' : error ? 'Unavailable' : loading ? 'Loading' : 'Snapshot view';
   const statusTone = live && !error ? 'live' : error ? 'error' : 'idle';
   const errorLabel = counts.error === 1 ? 'error' : 'errors';
@@ -173,7 +176,7 @@ export function ConsoleLogSection({
       serverName: server.attributes.name,
       serverIdentifier: server.attributes.identifier,
       state: serverState,
-      lines: filtered,
+      lines: filtered.map((entry) => entry.text),
       category,
       query,
       live,
@@ -380,16 +383,16 @@ export function ConsoleLogSection({
           </div>
         ) : null}
 
-        {loading && lines.length === 0 ? (
+        {loading && entries.length === 0 ? (
           <div className="nc-state" role="status">
             <span className="nc-spinner" aria-hidden="true" />
             Loading console logs…
           </div>
         ) : !error && filtered.length === 0 ? (
           <div className="nc-state" role="status">
-            <strong>{lines.length === 0 ? 'No log lines yet' : 'No matching lines'}</strong>
+            <strong>{entries.length === 0 ? 'No log lines yet' : 'No matching lines'}</strong>
             <span>
-              {lines.length === 0
+              {entries.length === 0
                 ? 'The server has not produced output since this page opened.'
                 : 'Try another category or search.'}
             </span>
@@ -397,14 +400,15 @@ export function ConsoleLogSection({
         ) : filtered.length > 0 ? (
           <>
             <ol className="nc-log-list" aria-label="Console log lines">
-              {filtered.map((line, index) => {
+              {filtered.map((entry, index) => {
+                const line = entry.text;
                 const kind = classifyLine(line);
                 const continuation = isContinuationLine(line);
                 const timestamp = showTimestamps ? extractLogTimestamp(line) : null;
                 const displayLine = timestamp?.text ?? line;
                 return (
                   <li
-                    key={`${index}-${line.slice(0, 40)}`}
+                    key={entry.id}
                     className={`nc-log-line${showTimestamps ? ' has-time' : ''} nc-log-${kind}${
                       continuation ? ' is-continuation' : ''
                     }`}
@@ -451,9 +455,9 @@ export function ConsoleLogSection({
 
       <div className="nc-logs-foot">
         <span aria-live="polite">
-          {filtered.length === lines.length
-            ? `${lines.length} lines`
-            : `${filtered.length} of ${lines.length} lines`}
+          {filtered.length === entries.length
+            ? `${entries.length} lines`
+            : `${filtered.length} of ${entries.length} lines`}
         </span>
         <span>
           {counts.error} {errorLabel} · {counts.warn} {warnLabel}

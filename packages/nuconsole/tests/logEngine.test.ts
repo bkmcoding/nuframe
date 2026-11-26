@@ -4,6 +4,7 @@ import {
   classifyLine,
   countLogCategories,
   extractLogTimestamp,
+  filterLogEntries,
   filterLogLines,
   formatLogCopy,
   highlightSegments,
@@ -46,6 +47,20 @@ describe('logEngine', () => {
     expect(filterLogLines(lines, 'error', 'unexpected')).toEqual([lines[2]]);
     expect(filterLogLines(lines, 'chat', 'ALEX')).toEqual([lines[3]]);
     expect(lines).toHaveLength(4);
+  });
+
+  it('filters entries without changing their ids', () => {
+    const entries = [
+      { id: 11, text: '[Server thread/INFO]: Done' },
+      { id: 12, text: '[Server thread/WARN]: Can not keep up' },
+      { id: 13, text: '[Server thread/ERROR]: Encountered an unexpected exception' },
+    ];
+
+    expect(filterLogEntries(entries, 'problem', '').map((entry) => entry.id)).toEqual([12, 13]);
+    expect(filterLogEntries(entries, 'error', 'UNEXPECTED').map((entry) => entry.id)).toEqual([
+      13,
+    ]);
+    expect(entries).toHaveLength(3);
   });
 
   it('counts problems once and counts chat separately', () => {

@@ -13,11 +13,11 @@ vi.mock('@pterodactyl/sdk', () => ({
 
 vi.mock('../src/client/useConsoleLogs', () => ({
   useConsoleLogs: () => ({
-    lines: [
-      '[12:00:00] [Server thread/INFO]: Done',
-      '[12:00:09] [Server thread/WARN]: Can not keep up',
-      '[12:00:19] [Server thread/ERROR]: boom',
-      '[Chat] <Alex> hello',
+    entries: [
+      { id: 1, text: '[12:00:00] [Server thread/INFO]: Done' },
+      { id: 2, text: '[12:00:09] [Server thread/WARN]: Can not keep up' },
+      { id: 3, text: '[12:00:19] [Server thread/ERROR]: boom' },
+      { id: 4, text: '[Chat] <Alex> hello' },
     ],
     loading: false,
     refreshing: false,

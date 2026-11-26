@@ -87,6 +87,11 @@ export function shouldDisplayLine(kind: LogLineKind, category: LogCategory): boo
   return kind === category;
 }
 
+function matchesLineFilters(line: string, category: LogCategory, needle: string): boolean {
+  if (!shouldDisplayLine(classifyLine(line), category)) return false;
+  return needle.length === 0 || normaliseLogLine(line).toLowerCase().includes(needle);
+}
+
 /** Filter a local log buffer by category and free-text query. */
 export function filterLogLines(
   lines: string[],
@@ -94,11 +99,20 @@ export function filterLogLines(
   query: string
 ): string[] {
   const needle = query.trim().toLowerCase();
+  return lines.filter((line) => matchesLineFilters(line, category, needle));
+}
 
-  return lines.filter((line) => {
-    if (!shouldDisplayLine(classifyLine(line), category)) return false;
-    return needle.length === 0 || normaliseLogLine(line).toLowerCase().includes(needle);
-  });
+/**
+ * Entry-preserving variant for rendered logs: ids survive filtering so a row
+ * keeps its React key when the category or query changes.
+ */
+export function filterLogEntries<T extends { readonly text: string }>(
+  entries: readonly T[],
+  category: LogCategory,
+  query: string
+): T[] {
+  const needle = query.trim().toLowerCase();
+  return entries.filter((entry) => matchesLineFilters(entry.text, category, needle));
 }
 
 export interface LogCounts {
