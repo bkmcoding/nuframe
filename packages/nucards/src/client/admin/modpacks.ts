@@ -13,6 +13,10 @@ export type { ModpackProvider } from '../modpackTypes';
 export type GameScope = 'server' | 'egg';
 
 export type CurseForgeStatus = 'ready' | 'no-background' | 'missing' | 'unavailable';
+
+/** Every artwork source the panel can enable, including the local preset. */
+const ART_SOURCE_ORDER = ['preset', 'steam', 'modrinth', 'curseforge'] as const;
+export type ArtSourceName = (typeof ART_SOURCE_ORDER)[number];
 export interface AdminServer {
   uuid: string;
   name: string;
@@ -417,10 +421,11 @@ export function curseforgeNoBackgroundMessage(count: number): string | null {
     : `${total} servers in this view use CurseForge packs that publish no screenshots, so their cards keep the generated cover.`;
 }
 
-/** Add one provider to the enabled sources without dropping the others. */
-export function withArtSource(sources: readonly string[], source: ModpackProvider): string[] {
-  const allowed = ['preset', 'steam', 'modrinth', 'curseforge'];
-  const next = sources.filter((value) => allowed.includes(value));
+/** Add one source to the enabled list without dropping the others. */
+export function withArtSource(sources: readonly string[], source: ArtSourceName): string[] {
+  const next = sources.filter((value): value is ArtSourceName =>
+    ART_SOURCE_ORDER.some((known) => known === value)
+  );
   return next.includes(source) ? next : [...next, source];
 }
 

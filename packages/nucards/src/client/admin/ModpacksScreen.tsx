@@ -42,6 +42,25 @@ const PROVIDER_LABEL: Record<ModpackProvider, string> = {
   curseforge: 'CurseForge',
 };
 
+/** The third-party sources this page can turn on. The preset is always on. */
+const ART_SOURCE_CHOICES = ['steam', 'modrinth', 'curseforge'] as const;
+type ToggleableSource = (typeof ART_SOURCE_CHOICES)[number];
+
+const SOURCE_COPY: Record<ToggleableSource, { label: string; note: string }> = {
+  steam: {
+    label: 'Steam',
+    note: 'Steam key art is off, so Steam titles keep the generated cover; eggs outside the catalogue also need the warm command.',
+  },
+  modrinth: {
+    label: 'Modrinth',
+    note: 'Modrinth artwork is off, so Modrinth packs picked here will not render.',
+  },
+  curseforge: {
+    label: 'CurseForge',
+    note: 'CurseForge artwork is off, so CurseForge packs picked here will not render.',
+  },
+};
+
 /** Cache states where the card has no CurseForge background of its own. */
 const NEEDS_FALLBACK = new Set<CurseForgeStatus | null>([
   'unavailable',
@@ -71,7 +90,10 @@ export default function ModpacksScreen() {
   const [sources, setSources] = useState<string[]>(() => resolveArtSources());
   const modrinthOn = sources.includes('modrinth');
   const curseforgeOn = sources.includes('curseforge');
-  const [enabling, setEnabling] = useState<ModpackProvider | null>(null);
+  // Steam has no pack picker, but it is still a source this page must be able
+  // to turn on: otherwise it can only be enabled from the raw settings form.
+  const disabledSources = ART_SOURCE_CHOICES.filter((source) => !sources.includes(source));
+  const [enabling, setEnabling] = useState<ToggleableSource | null>(null);
   const detectByName = resolveDetectByName();
   const unlinkedCount = rows.filter((row) => !row.modpack && !row.curseforge).length;
   // A manual background is already a working fallback, so it is not counted
@@ -182,13 +204,13 @@ export default function ModpacksScreen() {
     }
   };
 
-  const enableSource = async (provider: ModpackProvider) => {
-    setEnabling(provider);
+  const enableSource = async (source: ToggleableSource) => {
+    setEnabling(source);
     try {
-      const next = withArtSource(sources, provider);
+      const next = withArtSource(sources, source);
       await http.put(`${API}/preferences`, { artSource: next });
       setSources(next);
-      toast.success(`${PROVIDER_LABEL[provider]} artwork enabled. Reload the Panel to apply it.`);
+      toast.success(`${SOURCE_COPY[source].label} artwork enabled. Reload the Panel to apply it.`);
     } catch (cause) {
       toast.error(httpErrorToHuman(cause));
     } finally {
@@ -219,36 +241,24 @@ export default function ModpacksScreen() {
         </label>
       </header>
 
-      {(!modrinthOn || !curseforgeOn) && (
+      {disabledSources.length > 0 && (
         <div className="ncd-admin-note">
-          <span>
-            {!modrinthOn && !curseforgeOn
-              ? 'Modpack artwork is off, so picked packs will not render.'
-              : `${
-                  !modrinthOn ? 'Modrinth' : 'CurseForge'
-                } artwork is off, so packs picked from it will not render.`}
-          </span>
+          <span>{disabledSources.map((source) => SOURCE_COPY[source].note).join(' ')}</span>
           <span className="ncd-admin-actions">
-            {!modrinthOn && (
-              <button
-                type="button"
-                className="ncd-admin-btn"
-                onClick={() => void enableSource('modrinth')}
-                disabled={enabling !== null}
-              >
-                {enabling === 'modrinth' ? 'Enabling…' : 'Enable Modrinth artwork'}
-              </button>
-            )}
-            {!curseforgeOn && (
-              <button
-                type="button"
-                className="ncd-admin-btn"
-                onClick={() => void enableSource('curseforge')}
-                disabled={enabling !== null}
-              >
-                {enabling === 'curseforge' ? 'Enabling…' : 'Enable CurseForge artwork'}
-              </button>
-            )}
+            {disabledSources.map((source) => {
+              const { label } = SOURCE_COPY[source];
+              return (
+                <button
+                  key={source}
+                  type="button"
+                  className="ncd-admin-btn"
+                  onClick={() => void enableSource(source)}
+                  disabled={enabling !== null}
+                >
+                  {enabling === source ? 'Enabling…' : `Enable ${label} artwork`}
+                </button>
+              );
+            })}
           </span>
         </div>
       )}
