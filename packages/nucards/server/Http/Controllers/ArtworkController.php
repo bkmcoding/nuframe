@@ -86,8 +86,10 @@ class ArtworkController extends Controller
     /**
      * Cache-only status for the admin page. It deliberately never contacts
      * curse.tools: a dashboard screen must stay responsive during an outage.
-     * `ready` means the project metadata is cached, `unavailable` means a
-     * recent warm attempt failed, and `missing` means it has not been warmed.
+     * `ready` means the cached project has a background image, `no-background`
+     * means it is cached with an icon but CurseForge publishes no screenshot
+     * (so the card keeps its generated cover), `unavailable` means a recent
+     * warm attempt failed, and `missing` means it has not been warmed.
      */
     private function curseforgeStatus(
         Server $server,
@@ -109,8 +111,12 @@ class ArtworkController extends Controller
             return null;
         }
 
-        if ($curseforge->cachedProject($target) !== null) {
-            return 'ready';
+        $project = $curseforge->cachedProject($target);
+        if ($project !== null) {
+            // Icon-only packs are the largest misleading case: half the bundled
+            // CurseForge catalogue has no screenshot, so their cards fall back
+            // to the generated cover and look like a failed lookup.
+            return ($project['galleryUrl'] ?? null) === null ? 'no-background' : 'ready';
         }
 
         return $curseforge->failedRecently($target) ? 'unavailable' : 'missing';
