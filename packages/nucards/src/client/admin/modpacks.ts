@@ -423,3 +423,37 @@ export function withArtSource(sources: readonly string[], source: ModpackProvide
   const next = sources.filter((value) => allowed.includes(value));
   return next.includes(source) ? next : [...next, source];
 }
+
+/**
+ * One phrase per cache state. `no-background` is not a failure: the project is
+ * cached and its icon renders, but CurseForge publishes no screenshot, so the
+ * card keeps the generated cover.
+ */
+const CURSEFORGE_STATUS_COPY: Record<
+  Exclude<CurseForgeStatus, 'ready'>,
+  { cause: string; withoutArt: string }
+> = {
+  unavailable: {
+    cause: 'CurseForge unavailable',
+    withoutArt: 'CurseForge lookup failed · preset artwork in use',
+  },
+  missing: {
+    cause: 'CurseForge art not cached',
+    withoutArt: 'CurseForge art not cached · run warm or set fallback',
+  },
+  'no-background': {
+    cause: 'CurseForge has no screenshots',
+    withoutArt: 'CurseForge has no screenshots · generated cover in use',
+  },
+};
+
+/** Row copy for one cache state; null keeps a ready or unknown row quiet. */
+export function curseforgeStatusText(
+  status: CurseForgeStatus | null,
+  hasManualArt: boolean
+): string | null {
+  if (status === null || status === 'ready') return null;
+
+  const { cause, withoutArt } = CURSEFORGE_STATUS_COPY[status];
+  return hasManualArt ? `${cause} · manual background in use` : withoutArt;
+}
