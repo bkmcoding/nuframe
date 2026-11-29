@@ -86,6 +86,8 @@ Enabling Steam art fetches `header.jpg` from Valve's CDN for supported games, wh
 - **CSP**: if the panel's `img-src` policy blocks `shared.fastly.steamstatic.com`, the cards silently fall back to their seeded covers. Nothing breaks, you just get the bundled art.
 - **Coverage**: Steam publishes wide key art only — a 460×215 `header.jpg` and a wide wordmark logo, never a square icon — so Steam can back a card's background but can never fill its 34px identity tile. The catalogue below supplies key art for 33 titles (Rust, ARK, Valheim, Palworld, 7 Days to Die, Terraria, Garry's Mod, Project Zomboid, DayZ, Satisfactory, Squad, Counter-Strike 2, Conan Exiles, The Forest, V Rising, Team Fortress 2, Left 4 Dead 2, Unturned, Arma 3, Space Engineers, Barotrauma, Factorio, RimWorld, Don't Starve Together, Starbound, Astroneer, No Man's Sky, Enshrouded, Grounded, Icarus, Eco, Stationeers, Core Keeper). Everything else keeps our own generated art — see [Game identity and our own artwork](#game-identity-and-our-own-artwork).
 
+Steam art is only pushed when `artSource` includes `steam`. **Admin → NuCards** has an **Enable Steam artwork** action for that, next to the two catalogue buttons; the raw multiselect under **Admin → Extensions → NuCards** does the same. Eggs the catalogue does not know need `php artisan nucards:visuals:warm` to have discovered an app id first, because the dashboard never asks Valve itself.
+
 ### Game identity and our own artwork
 
 One catalogue (`src/client/gameCatalog.ts`, mirrored for the backend in `server/Visuals/GameIdentity.php`) is matched against the egg name, Docker image, egg tags, startup command and server name. It drives four things that therefore always agree:
@@ -226,7 +228,9 @@ Server owners can set this themselves with `[modpack: curseforge:all-the-mods-9]
 
 Specific variants are checked before their base pack, so `All the Mods 9 - To the Sky` maps to ATM9 Sky rather than ATM9.
 
-The project's icon replaces the tile glyph. Its first non-animated screenshot can become the card background, exactly as with Modrinth; a pack that has no screenshot (ATM9, for example) still gets its icon. CurseForge project ids are stable, so each entry stores the numeric id next to its slug. Lookups try the id first and fall back to the slug. The browser cache holds hits for a day and misses for ten minutes per key.
+The project's icon replaces the tile glyph. Its first non-animated screenshot can become the card background, exactly as with Modrinth; a pack that has no screenshot (ATM9, for example) still gets its icon.
+
+CurseForge backgrounds therefore depend on what the pack author uploaded. ATM9, ATM11, ATM6, RLCraft, Vault Hunters 2, The Pixelmon Modpack, Create: Above and Beyond, SkyFactory 4, SevTech, MeatballCraft, FTB Skies, FTB StoneBlock 3 and Better MC (NeoForge) publish no screenshots at all, so their cards keep the generated cover. **Admin → NuCards** labels that state **CurseForge has no screenshots · generated cover in use** and offers **Set fallback**, rather than leaving it to look like a failed lookup. CurseForge project ids are stable, so each entry stores the numeric id next to its slug. Lookups try the id first and fall back to the slug. The browser cache holds hits for a day and misses for ten minutes per key.
 
 A standard CurseForge manifest is not a reliable parent-pack identity: its `files[].projectID` entries identify child mods, not the pack itself. NuCards therefore promotes only an explicit parent id from the manifest or CurseForge instance metadata; otherwise it resolves the manifest’s pack name and keeps the catalogue as the final fallback. Run `php artisan nucards:visuals:warm --force` after adding or replacing a server pack.
 
