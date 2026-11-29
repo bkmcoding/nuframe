@@ -12,7 +12,7 @@ export type { ModpackProvider } from '../modpackTypes';
 
 export type GameScope = 'server' | 'egg';
 
-export type CurseForgeStatus = 'ready' | 'missing' | 'unavailable';
+export type CurseForgeStatus = 'ready' | 'no-background' | 'missing' | 'unavailable';
 export interface AdminServer {
   uuid: string;
   name: string;
@@ -356,7 +356,12 @@ export function parseAdminServers(payload: unknown): AdminServer[] {
 
     const status = value.curseforgeStatus;
     const curseforgeStatus: CurseForgeStatus | null =
-      status === 'ready' || status === 'missing' || status === 'unavailable' ? status : null;
+      status === 'ready' ||
+      status === 'no-background' ||
+      status === 'missing' ||
+      status === 'unavailable'
+        ? status
+        : null;
 
     return [
       {
@@ -383,23 +388,33 @@ export function curseforgeFallbackMessage(unavailable: number, missing: number):
 
   if (unavailable > 0) {
     parts.push(
-      `${unavailable} ${
-        unavailable === 1 ? 'server could' : 'servers could'
-      } not load CurseForge artwork; curse.tools may be unavailable.`
+      `${unavailable} ${unavailable === 1 ? 'server could' : 'servers could'} not load CurseForge artwork; curse.tools may be unavailable.`
     );
   }
 
   if (missing > 0) {
     parts.push(
-      `${missing} ${
-        missing === 1 ? 'server has' : 'servers have'
-      } no cached CurseForge artwork yet.`
+      `${missing} ${missing === 1 ? 'server has' : 'servers have'} no cached CurseForge artwork yet.`
     );
   }
 
-  return parts.length > 0
-    ? `${parts.join(' ')} Cached and manual artwork is unaffected. Run the warm command, or set a fallback image.`
-    : null;
+  if (parts.length === 0) return null;
+
+  return `${parts.join(' ')} Cached and manual artwork is unaffected. Run the warm command, or set a fallback image.`;
+}
+
+/**
+ * One sentence for the aggregate notice. A dozen rows labelled "no
+ * screenshots" bury the signal, so the count is stated once above the table.
+ * The caller excludes rows with a manual background, which is already working.
+ */
+export function curseforgeNoBackgroundMessage(count: number): string | null {
+  const total = Math.floor(count);
+  if (!(total > 0)) return null;
+
+  return total === 1
+    ? '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card keeps the generated cover.'
+    : `${total} servers in this view use CurseForge packs that publish no screenshots, so their cards keep the generated cover.`;
 }
 
 /** Add one provider to the enabled sources without dropping the others. */
