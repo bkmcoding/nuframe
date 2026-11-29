@@ -12,10 +12,12 @@ import {
   MODPACK_PAGE_SIZE,
   MODPACK_SORT_OPTIONS,
   curseforgeFallbackMessage,
+  curseforgeNoBackgroundMessage,
   curseforgeSearchUrl,
   formatDownloadCount,
   isHttpsImageUrl,
   mergeModpackHits,
+  curseforgeStatusText,
   modpackSearchUrl,
   parseAdminServers,
   parseCurseForgeHits,
@@ -27,6 +29,7 @@ import {
   parseModpackSearch,
   withArtSource,
   type AdminServer,
+  type CurseForgeStatus,
   type GameScope,
   type ModpackHit,
   type ModpackProvider,
@@ -38,6 +41,13 @@ const PROVIDER_LABEL: Record<ModpackProvider, string> = {
   modrinth: 'Modrinth',
   curseforge: 'CurseForge',
 };
+
+/** Cache states where the card has no CurseForge background of its own. */
+const NEEDS_FALLBACK = new Set<CurseForgeStatus | null>([
+  'unavailable',
+  'missing',
+  'no-background',
+]);
 
 /**
  * Admin → NuCards.
@@ -75,6 +85,11 @@ export default function ModpacksScreen() {
   const curseforgeFallbackText = curseforgeFallbackMessage(
     curseforgeUnavailable,
     curseforgeMissing
+  );
+  // Icon-only packs are a CurseForge data gap, not a broken lookup, and the
+  // bundled catalogue has enough of them that per-row labels alone hide it.
+  const curseforgeNoBackgroundText = curseforgeNoBackgroundMessage(
+    rows.filter((row) => !row.art && row.curseforgeStatus === 'no-background').length
   );
 
   // The API searches the whole panel, so the 50-row limit is a page, not a
@@ -261,6 +276,16 @@ export default function ModpacksScreen() {
         </div>
       )}
 
+      {!loading && !error && curseforgeNoBackgroundText && (
+        <div className="ncd-admin-note ncd-admin-note-quiet" role="status">
+          <span>{curseforgeNoBackgroundText}</span>
+          <span className="ncd-admin-meta">
+            A CurseForge data gap rather than a failed lookup. Each affected row is labelled below;
+            <strong> Set fallback</strong> replaces the generated cover.
+          </span>
+        </div>
+      )}
+
       {loading ? (
         <p className="ncd-admin-muted">Loading servers…</p>
       ) : error ? (
@@ -300,20 +325,10 @@ export default function ModpacksScreen() {
                     {detectByName ? 'Automatic egg/name lookup may apply' : 'Automatic egg lookup may apply'}
                   </span>
                 )}
-                {server.curseforgeStatus === 'unavailable' && (
-                  <span className="ncd-admin-error">
-                    {server.art
-                      ? 'CurseForge unavailable · manual background in use'
-                      : 'CurseForge lookup failed · preset artwork in use'}
-                  </span>
-                )}
-                {server.curseforgeStatus === 'missing' && (
-                  <span className="ncd-admin-warn">
-                    {server.art
-                      ? 'CurseForge art not cached · manual background in use'
-                      : 'CurseForge art not cached · run warm or set fallback'}
-                  </span>
-                )}
+                <CurseForgeStatusLine
+                  status={server.curseforgeStatus}
+                  hasArt={Boolean(server.art)}
+                />
                 <span className="ncd-admin-actions">
                   <button type="button" className="ncd-admin-btn" onClick={() => setModpackFor(server)}>
                     {server.curseforge || server.modpack ? 'Change' : 'Choose pack'}
@@ -365,7 +380,7 @@ export default function ModpacksScreen() {
                   <button type="button" className="ncd-admin-btn" onClick={() => setArtFor(server)}>
                     {server.art
                       ? 'Change URL'
-                      : server.curseforgeStatus === 'unavailable' || server.curseforgeStatus === 'missing'
+                      : NEEDS_FALLBACK.has(server.curseforgeStatus)
                         ? 'Set fallback'
                         : 'Set URL'}
                   </button>
@@ -432,6 +447,26 @@ export default function ModpacksScreen() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * One row's CurseForge cache state. An outage reads as an error, while a cold
+ * cache or a pack whose author uploaded no screenshot is a warning with a
+ * concrete next step.
+ */
+function CurseForgeStatusLine({
+  status,
+  hasArt,
+}: {
+  status: CurseForgeStatus | null;
+  hasArt: boolean;
+}) {
+  const text = curseforgeStatusText(status, hasArt);
+  if (!text) return null;
+
+  return (
+    <span className={status === 'unavailable' ? 'ncd-admin-error' : 'ncd-admin-warn'}>{text}</span>
   );
 }
 
