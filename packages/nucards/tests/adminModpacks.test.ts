@@ -10,6 +10,7 @@ import {
   isModpackRef,
   mergeModpackHits,
   modpackSearchUrl,
+  needsArtworkRefresh,
   parseAdminServers,
   parseCurseForgeHits,
   parseCurseForgeInput,
@@ -19,6 +20,9 @@ import {
   parseModpackInput,
   parseModpackProject,
   parseModpackSearch,
+  parseRefreshResult,
+  refreshableUuids,
+  refreshResultMessage,
   withArtSource,
 } from '../src/client/admin/modpacks';
 
@@ -320,6 +324,7 @@ describe('curseforgeFallbackMessage', () => {
     expect(message).toContain('curse.tools may be unavailable');
     expect(message).toContain('1 server has no cached CurseForge artwork');
     expect(message).toContain('Cached and manual artwork is unaffected');
+    expect(message).toContain('Refresh unresolved above');
   });
 
   it('returns no notice when there is nothing to report', () => {
@@ -340,7 +345,7 @@ describe('curseforgeStatusText', () => {
   it('keeps the outage and cold-cache wording distinct', () => {
     expect(curseforgeStatusText('unavailable', false)).toContain('lookup failed');
     expect(curseforgeStatusText('unavailable', true)).toContain('manual background in use');
-    expect(curseforgeStatusText('missing', false)).toContain('run warm');
+    expect(curseforgeStatusText('missing', false)).toContain('refresh or set fallback');
   });
 
   it('says nothing for a ready project or no status', () => {
@@ -392,6 +397,85 @@ describe('withArtSource', () => {
       'preset',
       'curseforge',
     ]);
+  });
+});
+
+describe('needsArtworkRefresh', () => {
+  it('offers a retry for the two states a warm can change', () => {
+    expect(needsArtworkRefresh('missing')).toBe(true);
+    expect(needsArtworkRefresh('unavailable')).toBe(true);
+  });
+
+  it('leaves ready art and a pack without screenshots alone', () => {
+    expect(needsArtworkRefresh('ready')).toBe(false);
+    expect(needsArtworkRefresh('no-background')).toBe(false);
+    expect(needsArtworkRefresh(null)).toBe(false);
+  });
+});
+
+describe('refreshableUuids', () => {
+  it('lists only the rows in the view that need a refresh', () => {
+    const rows = parseAdminServers({
+      data: [
+        { uuid: 'a', name: 'Cold', curseforgeStatus: 'missing' },
+        { uuid: 'b', name: 'Ready', curseforgeStatus: 'ready' },
+        { uuid: 'c', name: 'Outage', curseforgeStatus: 'unavailable' },
+        { uuid: 'd', name: 'Icon only', curseforgeStatus: 'no-background' },
+        { uuid: 'e', name: 'Manual', modpack: 'prominence-2-fabric', curseforgeStatus: 'missing' },
+      ],
+    });
+
+    // A manual background is still a cold pack, so it stays refreshable.
+    expect(refreshableUuids(rows)).toEqual(['a', 'c', 'e']);
+  });
+
+  it('is empty when nothing in the view waits on artwork', () => {
+    expect(refreshableUuids([])).toEqual([]);
+  });
+});
+
+describe('parseRefreshResult', () => {
+  it('reads the patched statuses and the rows left for the next pass', () => {
+    expect(
+      parseRefreshResult({
+        data: [
+          { uuid: 'a', curseforgeStatus: 'ready' },
+          { uuid: 'b', curseforgeStatus: 'no-background' },
+          { uuid: 'c', curseforgeStatus: 'degraded' },
+          { name: 'no uuid' },
+        ],
+        remaining: 4,
+      })
+    ).toEqual({
+      rows: [
+        { uuid: 'a', curseforgeStatus: 'ready' },
+        { uuid: 'b', curseforgeStatus: 'no-background' },
+        { uuid: 'c', curseforgeStatus: null },
+      ],
+      remaining: 4,
+    });
+  });
+
+  it('treats a missing or malformed body as an empty result', () => {
+    expect(parseRefreshResult(null)).toEqual({ rows: [], remaining: 0 });
+    expect(parseRefreshResult({ data: 'nope', remaining: -2 })).toEqual({
+      rows: [],
+      remaining: 0,
+    });
+  });
+});
+
+describe('refreshResultMessage', () => {
+  it('names the count it re-resolved', () => {
+    expect(refreshResultMessage(1, 0)).toBe('Re-resolved artwork for 1 server.');
+    expect(refreshResultMessage(6, 0)).toBe('Re-resolved artwork for 6 servers.');
+  });
+
+  it('says how many rows are queued when the request ran out of time', () => {
+    expect(refreshResultMessage(8, 2)).toBe(
+      'Re-resolved artwork for 8 servers. 2 servers are still queued — refresh again to continue.'
+    );
+    expect(refreshResultMessage(8, 1)).toContain('1 server is still queued');
   });
 });
 
