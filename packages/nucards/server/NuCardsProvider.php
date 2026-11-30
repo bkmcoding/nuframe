@@ -77,6 +77,7 @@ class NuCardsProvider extends ExtensionProvider
 
             $this->jsonMap('art', 'Custom backgrounds', 'Server UUID => https image URL. The NuCards admin page edits this map.'),
             $this->jsonMap('artByEgg', 'Backgrounds by game', 'Game key => https image URL, used when a server has no URL of its own.'),
+            $this->jsonMap('providerArt', 'Provider default backgrounds', 'Provider key (modrinth, curseforge) => https image URL. Used after a resolved pack\'s own screenshot and before the generated cover, so packs that publish no screenshots still get real art. Per-server and per-game backgrounds still win.'),
             $this->jsonMap('game', 'Game overrides', 'Server UUID or egg name => catalogue game key (e.g. minecraft) or Steam app id (730, or steam:730). A UUID entry wins over an egg-name rule. The NuCards admin page edits this map.'),
             $this->jsonMap('modpack', 'Modrinth modpacks', 'Server UUID => Modrinth slug or 8-character project id. The NuCards admin page edits this map.'),
             $this->jsonMap('curseforge', 'CurseForge modpacks', 'Server UUID => CurseForge slug or numeric project id. The NuCards admin page edits this map. Explicit values win over manifest detection.'),
