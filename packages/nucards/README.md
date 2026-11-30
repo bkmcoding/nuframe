@@ -51,7 +51,9 @@ Every write goes through `/api/admin/extensions/nucards` and lands in the extens
 
 When either catalogue is on, rows with no explicit pack mapping say **No pack linked**; automatic egg detection may still supply artwork. A note above the table counts those rows in the current view and explains whether server-name detection is available; it does not invent a pack for a server that has none.
 
-The page also reports the cached CurseForge state for every server that resolves to a CurseForge pack. **CurseForge lookup failed** means a recent warm attempt could not reach `curse.tools`; **CurseForge art not cached** means the pack has not been warmed yet. Cached CurseForge artwork and the manual `art` background continue to render, and affected rows offer **Set fallback** through the same background-URL dialog. This status is read from the extension cache and never makes a third-party request from the admin page.
+The page also reports the cached CurseForge state for every server that resolves to a CurseForge pack. **CurseForge lookup failed** means a recent warm attempt could not reach `curse.tools`; **CurseForge art not cached** means the pack has not been warmed yet. Cached CurseForge artwork and the manual `art` background continue to render, and affected rows offer **Set fallback** through the same background-URL dialog. This status is read from the extension cache, so loading the page never makes a third-party request; the explicit **Refresh** actions below are the only exception.
+
+When a row is waiting on artwork, **Refresh art** on that row runs the same warm work as `nucards:visuals:warm` — the same target resolution and the same caches — and then reports the cache state again; **Refresh N unresolved** in the header does it for every such row in the current view. That is the in-page answer to “I just linked this pack”, with no shell needed. Two states are deliberately left out: **CurseForge has no screenshots** cannot change, because the pack author uploaded none, and `ready` already has artwork. A refresh also retries a lookup that failed inside its 12-minute failure window, which is usually exactly why someone is clicking it. Refreshes are capped at 12 requests a minute, and a view refresh stops after 20 seconds and says how many rows are still queued, so one pass cannot hold a PHP worker or the tab through a whole fleet. The cached manifest target lives for 15 minutes and plugin icons stay command-only, so a pack you just replaced still wants `nucards:visuals:warm --force`.
 
 Only root administrators can open admin screens, so the page is safe to leave enabled on a shared panel.
 
@@ -235,7 +237,7 @@ Maps a server UUID to a CurseForge project slug or numeric project id. This is t
 
 Server owners can set this themselves with `[modpack: curseforge:all-the-mods-9]` in the description; the unprefixed tag remains Modrinth. A configured value always wins over the tag, and the explicit CurseForge map wins over every other tier when CurseForge is enabled.
 
-**Manifest-first detection.** When CurseForge is enabled, `nucards:visuals:warm` reads `manifest.json` (at the server root or under `modpack/`) through Wings. If the manifest exposes the parent pack `projectID`, that numeric id is used directly and verified as a modpack. Standard CurseForge manifests usually list only child mod project ids, so the command then resolves the manifest’s real `name` with a strict exact-title or exact-slug match; near matches are rejected rather than guessed. The CurseForge app’s `minecraftinstance.json` `installedModpack.projectID` is used when present. The resolved identity is cached and sent to the card by the visual bridge, so the browser does not re-search a pack the manifest already identified.
+**Manifest-first detection.** When CurseForge is enabled, `nucards:visuals:warm` (or an **Admin → NuCards** refresh) reads `manifest.json` (at the server root or under `modpack/`) through Wings. If the manifest exposes the parent pack `projectID`, that numeric id is used directly and verified as a modpack. Standard CurseForge manifests usually list only child mod project ids, so the command then resolves the manifest’s real `name` with a strict exact-title or exact-slug match; near matches are rejected rather than guessed. The CurseForge app’s `minecraftinstance.json` `installedModpack.projectID` is used when present. The resolved identity is cached and sent to the card by the visual bridge, so the browser does not re-search a pack the manifest already identified.
 
 **Fallback auto-detection** covers 27 verified CurseForge packs, matched against the egg name and Docker image. It runs only when no explicit mapping, tag, or manifest target won:
 
@@ -257,7 +259,7 @@ A standard CurseForge manifest is not a reliable parent-pack identity: its `file
 
 A partial or weak match is discarded, and the card keeps its game glyph and seeded cover — a wrong pack's artwork is worse than no artwork. This tier never overrides the bundled map, `curseforge` or `[modpack: curseforge: …]`.
 
-**Limitation:** the official CurseForge API requires an API key and cannot be used from a browser, so NuCards uses the keyless `api.curse.tools` proxy. If that proxy is unavailable, cards keep any cached CurseForge art and otherwise use their seeded covers; the admin picker reports the failed search instead of storing a guess, and **Admin → NuCards** marks servers whose CurseForge metadata could not be cached. A fallback background URL can be set for those servers without waiting for the proxy to recover. Bundled CurseForge slugs are verified by hand against the live API; `npm run verify:modpack-slugs` covers only the Modrinth catalogue.
+**Limitation:** the official CurseForge API requires an API key and cannot be used from a browser, so NuCards uses the keyless `api.curse.tools` proxy. If that proxy is unavailable, cards keep any cached CurseForge art and otherwise use their seeded covers; the admin picker reports the failed search instead of storing a guess, and **Admin → NuCards** marks servers whose CurseForge metadata could not be cached. **Refresh art** on such a row retries the lookup immediately once the proxy is back, and a fallback background URL can be set without waiting at all. Bundled CurseForge slugs are verified by hand against the live API; `npm run verify:modpack-slugs` covers only the Modrinth catalogue.
 
 ### `detectByName` — opt-in server-name fallback
 
@@ -429,7 +431,7 @@ disable the bridge.
 
 ### Warming caches with `nucards:visuals:warm`
 
-Because the endpoint is cache-first, third-party metadata is warmed explicitly:
+Because the endpoint is cache-first, third-party metadata is warmed explicitly. **Admin → NuCards** can do the same artwork work without a shell — per row, or for the unresolved rows in the current view. The command remains the way to warm a whole fleet, rotate plugin icons and use `--force`:
 
 ```bash
 # Warm every server
