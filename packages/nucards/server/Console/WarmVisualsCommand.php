@@ -7,21 +7,17 @@ namespace NuCards\Console;
 use Illuminate\Console\Command;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Cache;
-use NuCards\Visuals\CurseForgeClient;
-use NuCards\Visuals\CurseForgeManifestReader;
-use NuCards\Visuals\GameIdentity;
-use NuCards\Visuals\GameOverride;
-use NuCards\Visuals\ModpackCatalog;
 use NuCards\Visuals\ModrinthClient;
 use NuCards\Visuals\PluginManifestReader;
-use NuCards\Visuals\SteamStore;
 use NuCards\Visuals\VisualSettings;
+use NuCards\Visuals\VisualsWarmer;
 use Pterodactyl\Models\Server;
 use Throwable;
 
 /**
- * Third-party work happens here, never inline on the dashboard request. Run
- * after installing packs or writing `.nucards/plugins.json`.
+ * Third-party work happens here or from the admin artwork refresh, never
+ * inline on the dashboard request. The command is the fleet path: it also
+ * rotates plugin icons, which are not artwork, and owns `--force`.
  */
 final class WarmVisualsCommand extends Command
 {
@@ -33,9 +29,8 @@ final class WarmVisualsCommand extends Command
 
     public function handle(
         PluginManifestReader $reader,
-        ModrinthClient $modrinth,
-        CurseForgeClient $curseforge,
-        CurseForgeManifestReader $curseforgeManifests
+        VisualsWarmer $warmer,
+        ModrinthClient $modrinth
     ): int {
         $settings = VisualSettings::load();
         $needle = $this->argument('server');
@@ -64,22 +59,9 @@ final class WarmVisualsCommand extends Command
         $warmed = 0;
         foreach ($servers as $server) {
             try {
-                // An explicit config or description tag already wins over
-                // manifest detection. Skip the Wings read and name search for
-                // those servers; only a cold target or a catalogue match still
-                // needs the manifest checked before the catalogue wins.
-                $known = ModpackCatalog::targetFor($server, $settings);
-                $manifestTarget = $settings->hasArtSource('curseforge')
-                    && ($known === null || $known['source'] === 'catalogue')
-                    ? $curseforgeManifests->resolveTarget($server, $curseforge, $force)
-                    : null;
-                $target = ModpackCatalog::targetFor($server, $settings, $manifestTarget);
-                if ($target !== null) {
-                    $client = $target['provider'] === 'curseforge' ? $curseforge : $modrinth;
-                    $client->warmProject($target);
+                foreach ($warmer->warmArtwork($server, $settings, $force) as $note) {
+                    $this->line('  '.$note);
                 }
-
-                self::warmSteam($server, $settings, $force);
 
                 $manifest = $reader->read($server, $force);
                 if ($manifest === null) {
@@ -102,41 +84,5 @@ final class WarmVisualsCommand extends Command
         $this->info("Warmed visual metadata for {$warmed} server(s).");
 
         return self::SUCCESS;
-    }
-
-    /**
-     * Eggs the bundled catalogue cannot identify are looked up in Valve's
-     * keyless store search, so their cards can show real key art. Only one
-     * unambiguous result is accepted, and only while `artSource` includes
-     * `steam` — otherwise a warm run would make third-party requests nobody
-     * asked for.
-     */
-    private function warmSteam(Server $server, VisualSettings $settings, bool $force): void
-    {
-        if (! $settings->hasArtSource('steam')) {
-            return;
-        }
-
-        // An explicit admin choice is not something to second-guess by search.
-        if (GameOverride::for($server, $settings) !== null) {
-            return;
-        }
-
-        $eggName = (string) ($server->egg?->name ?? '');
-        if ($eggName === '' || GameIdentity::resolve($server)['gameKey'] !== null) {
-            return;
-        }
-
-        $appId = SteamStore::warmAppId($eggName, $force);
-        if ($appId === null) {
-            return;
-        }
-
-        $this->line(sprintf(
-            '  Steam: %s -> app %d (search: %s)',
-            $eggName,
-            $appId,
-            (string) SteamStore::searchTerm($eggName)
-        ));
     }
 }
