@@ -22,6 +22,13 @@ final class CurseForgeClient extends CachedProjectClient
     private const API = 'https://api.curse.tools/v1';
     private const MODPACK_CLASS_ID = 4471;
 
+    /**
+     * Below this width a screenshot is a thumbnail, not a card background.
+     * It is a floor, not a guarantee: when every screenshot is smaller the
+     * largest one is still better than the generated cover.
+     */
+    private const MIN_GALLERY_WIDTH = 960;
+
     protected function cachePrefix(): string
     {
         return 'nucards:curseforge';
@@ -251,12 +258,34 @@ final class CurseForgeClient extends CachedProjectClient
         return null;
     }
 
+    /**
+     * The best card background among a project's screenshots. Dimensions the
+     * payload reports are used as-is; the largest area wins, then width, then
+     * height, then the API's own order.
+     */
     private function gallery(mixed $screenshots): ?string
     {
-        if (! is_array($screenshots)) {
+        $candidates = $this->galleryCandidates($screenshots);
+        if ($candidates === []) {
             return null;
         }
 
+        return self::pickGallery($candidates);
+    }
+
+    /**
+     * Full-size screenshots the CDN will serve, in API order. Animated GIFs are
+     * never a background, and a foreign host never enters the list.
+     *
+     * @return list<array{url: string, width: int|null, height: int|null}>
+     */
+    private function galleryCandidates(mixed $screenshots): array
+    {
+        if (! is_array($screenshots)) {
+            return [];
+        }
+
+        $candidates = [];
         foreach ($screenshots as $entry) {
             if (! is_array($entry)) {
                 continue;
@@ -264,11 +293,69 @@ final class CurseForgeClient extends CachedProjectClient
 
             $url = VisualUrl::curseforgeAsset($entry['url'] ?? null)
                 ?? VisualUrl::curseforgeAsset($entry['thumbnailUrl'] ?? null);
-            if ($url !== null && preg_match('/\.gif(\?|$)/i', $url) !== 1) {
-                return $url;
+            if ($url === null || preg_match('/\.gif(\?|$)/i', $url) === 1) {
+                continue;
             }
+
+            [$width, $height] = self::reportedSize($entry);
+            $candidates[] = ['url' => $url, 'width' => $width, 'height' => $height];
         }
 
-        return null;
+        return $candidates;
+    }
+
+    /**
+     * Pick a background from measured candidates. Ungraded screenshots are only
+     * used when nothing could be measured, because the API's order is then the
+     * only signal left.
+     *
+     * @param  list<array{url: string, width: int|null, height: int|null}>  $candidates
+     */
+    public static function pickGallery(array $candidates, int $minWidth = self::MIN_GALLERY_WIDTH): ?string
+    {
+        $measured = [];
+        foreach ($candidates as $index => $candidate) {
+            if ($candidate['width'] === null) {
+                continue;
+            }
+
+            $measured[] = [
+                'url' => $candidate['url'],
+                'width' => $candidate['width'],
+                'height' => $candidate['height'] ?? 0,
+                'index' => $index,
+            ];
+        }
+
+        if ($measured === []) {
+            return $candidates[0]['url'] ?? null;
+        }
+
+        $suitable = array_values(array_filter(
+            $measured,
+            static fn (array $candidate): bool => $candidate['width'] >= $minWidth
+        ));
+        $pool = $suitable === [] ? $measured : $suitable;
+
+        usort($pool, static function (array $a, array $b): int {
+            return ($b['width'] * $b['height']) <=> ($a['width'] * $a['height'])
+                ?: $b['width'] <=> $a['width']
+                ?: $b['height'] <=> $a['height']
+                ?: $a['index'] <=> $b['index'];
+        });
+
+        return $pool[0]['url'];
+    }
+
+    /** @return array{0: int|null, 1: int|null} */
+    private static function reportedSize(array $entry): array
+    {
+        $width = $entry['width'] ?? null;
+        $height = $entry['height'] ?? null;
+
+        return [
+            is_int($width) && $width > 0 ? $width : null,
+            is_int($height) && $height > 0 ? $height : null,
+        ];
     }
 }
