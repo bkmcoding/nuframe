@@ -349,6 +349,15 @@ export function parseCurseForgeProject(payload: unknown): ModpackHit | null {
   return readCurseForgeHit((payload as { data?: unknown } | null)?.data);
 }
 
+/** Every cache state the backend can report; anything else is unknown. */
+const CURSEFORGE_STATUSES = new Set<string>(['ready', 'no-background', 'missing', 'unavailable']);
+
+function readCurseForgeStatus(value: unknown): CurseForgeStatus | null {
+  return typeof value === 'string' && CURSEFORGE_STATUSES.has(value)
+    ? (value as CurseForgeStatus)
+    : null;
+}
+
 /** Map GET /servers, dropping rows the panel could not have produced. */
 export function parseAdminServers(payload: unknown): AdminServer[] {
   const rows = (payload as { data?: unknown } | null)?.data;
@@ -358,14 +367,7 @@ export function parseAdminServers(payload: unknown): AdminServer[] {
     const value = (row ?? {}) as Record<string, unknown>;
     if (typeof value.uuid !== 'string' || typeof value.name !== 'string') return [];
 
-    const status = value.curseforgeStatus;
-    const curseforgeStatus: CurseForgeStatus | null =
-      status === 'ready' ||
-      status === 'no-background' ||
-      status === 'missing' ||
-      status === 'unavailable'
-        ? status
-        : null;
+    const curseforgeStatus = readCurseForgeStatus(value.curseforgeStatus);
 
     return [
       {
