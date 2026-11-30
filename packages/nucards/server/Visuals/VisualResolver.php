@@ -86,8 +86,16 @@ final class VisualResolver
                 : $this->modrinth->cachedProject($target);
         }
 
-        if ($project !== null && $project['galleryUrl'] !== null) {
-            $push($project['galleryUrl'], 'modpack');
+        if ($target !== null && $project !== null) {
+            if ($project['galleryUrl'] !== null) {
+                $push($project['galleryUrl'], 'modpack');
+            }
+
+            // The provider default is the pack tier's last resort: it renders
+            // when the project has no screenshot, or when its screenshot fails
+            // to load, and every manual, egg and owner URL is pushed above it.
+            // A cold project is skipped so a browser-side lookup still wins.
+            $push($settings->providerArt($target['provider']), 'provider');
         }
 
         $icon = $project !== null && $project['iconUrl'] !== null
