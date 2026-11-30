@@ -406,7 +406,7 @@ export function curseforgeFallbackMessage(unavailable: number, missing: number):
 
   if (parts.length === 0) return null;
 
-  return `${parts.join(' ')} Cached and manual artwork is unaffected. Run the warm command, or set a fallback image.`;
+  return `${parts.join(' ')} Cached and manual artwork is unaffected. Use Refresh unresolved above, or set a fallback image.`;
 }
 
 /**
@@ -446,7 +446,7 @@ const CURSEFORGE_STATUS_COPY: Record<
   },
   missing: {
     cause: 'CurseForge art not cached',
-    withoutArt: 'CurseForge art not cached · run warm or set fallback',
+    withoutArt: 'CurseForge art not cached · refresh or set fallback',
   },
   'no-background': {
     cause: 'CurseForge has no screenshots',
@@ -463,4 +463,65 @@ export function curseforgeStatusText(
 
   const { cause, withoutArt } = CURSEFORGE_STATUS_COPY[status];
   return hasManualArt ? `${cause} · manual background in use` : withoutArt;
+}
+
+/**
+ * Whether an in-page refresh can change this row. A cold cache and a failed
+ * lookup can both be retried. `ready` already has artwork, and
+ * `no-background` means the pack author uploaded no screenshot at all, so
+ * re-resolving either one would cost a request and change nothing.
+ */
+export function needsArtworkRefresh(status: CurseForgeStatus | null): boolean {
+  return status === 'missing' || status === 'unavailable';
+}
+
+/** The rows in the current view whose artwork is still waiting on a lookup. */
+export function refreshableUuids(rows: readonly AdminServer[]): string[] {
+  return rows
+    .filter((row) => needsArtworkRefresh(row.curseforgeStatus))
+    .map((row) => row.uuid);
+}
+
+export interface RefreshResult {
+  /** Cache state after the warm, per row that was actually visited. */
+  rows: { uuid: string; curseforgeStatus: CurseForgeStatus | null }[];
+  /** Rows the server left for the next click because its time budget ran out. */
+  remaining: number;
+}
+
+/** Map POST /refresh, dropping rows the backend could not have produced. */
+export function parseRefreshResult(payload: unknown): RefreshResult {
+  const rows = (payload as { data?: unknown } | null)?.data;
+  const remaining = (payload as { remaining?: unknown } | null)?.remaining;
+
+  return {
+    rows: Array.isArray(rows)
+      ? rows.flatMap((row) => {
+          const value = (row ?? {}) as Record<string, unknown>;
+          if (typeof value.uuid !== 'string') return [];
+          return [
+            {
+              uuid: value.uuid,
+              curseforgeStatus: readCurseForgeStatus(value.curseforgeStatus),
+            },
+          ];
+        })
+      : [],
+    remaining:
+      typeof remaining === 'number' && Number.isFinite(remaining) && remaining > 0
+        ? Math.floor(remaining)
+        : 0,
+  };
+}
+
+/** Report what a refresh actually did, including a pass that ran out of time. */
+export function refreshResultMessage(refreshed: number, remaining: number): string {
+  const total = Math.max(Math.floor(refreshed), 0);
+  const queued = Math.max(Math.floor(remaining), 0);
+  const base = `Re-resolved artwork for ${total} ${total === 1 ? 'server' : 'servers'}.`;
+
+  if (queued === 0) return base;
+  return `${base} ${queued} ${
+    queued === 1 ? 'server is' : 'servers are'
+  } still queued — refresh again to continue.`;
 }
