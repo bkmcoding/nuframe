@@ -18,6 +18,7 @@ import {
   isHttpsImageUrl,
   mergeModpackHits,
   curseforgeStatusText,
+  needsArtworkRefresh,
   modpackSearchUrl,
   parseAdminServers,
   parseCurseForgeHits,
@@ -27,6 +28,7 @@ import {
   parseModpackInput,
   parseModpackProject,
   parseModpackSearch,
+  parseRefreshResult,
   withArtSource,
   type AdminServer,
   type CurseForgeStatus,
@@ -34,6 +36,7 @@ import {
   type ModpackHit,
   type ModpackProvider,
   type ModpackSort,
+  type RefreshResult,
 } from './modpacks';
 
 const API = '/api/admin/extensions/nucards';
@@ -94,6 +97,9 @@ export default function ModpacksScreen() {
   // to turn on: otherwise it can only be enabled from the raw settings form.
   const disabledSources = ART_SOURCE_CHOICES.filter((source) => !sources.includes(source));
   const [enabling, setEnabling] = useState<ToggleableSource | null>(null);
+  // One refresh at a time: the row and view actions share the backend throttle,
+  // so starting a second one would only spend an allowance and race the first.
+  const [refreshing, setRefreshing] = useState<string | null>(null);
   const detectByName = resolveDetectByName();
   const unlinkedCount = rows.filter((row) => !row.modpack && !row.curseforge).length;
   // A manual background is already a working fallback, so it is not counted
@@ -215,6 +221,37 @@ export default function ModpacksScreen() {
       toast.error(httpErrorToHuman(cause));
     } finally {
       setEnabling(null);
+    }
+  };
+
+  /**
+   * Patch the cache states the backend just measured. Nothing else about a row
+   * changes, so a refresh never replaces a value the administrator is editing.
+   */
+  const applyRefresh = (result: RefreshResult) => {
+    if (result.rows.length === 0) return;
+
+    const statuses = new Map(result.rows.map((row) => [row.uuid, row.curseforgeStatus]));
+    setRows((current) =>
+      current.map((row) =>
+        statuses.has(row.uuid)
+          ? { ...row, curseforgeStatus: statuses.get(row.uuid) ?? null }
+          : row
+      )
+    );
+  };
+
+  /** Re-resolve one row instead of running the artisan warm command. */
+  const refreshOne = async (server: AdminServer) => {
+    setRefreshing(server.uuid);
+    try {
+      const { data } = await http.post<unknown>(`${API}/servers/${server.uuid}/refresh`);
+      applyRefresh(parseRefreshResult(data));
+      toast.success(`Re-resolved artwork for ${server.name}.`);
+    } catch (error) {
+      toast.error(httpErrorToHuman(error));
+    } finally {
+      setRefreshing(null);
     }
   };
 
@@ -341,6 +378,16 @@ export default function ModpacksScreen() {
                   hasArt={Boolean(server.art)}
                 />
                 <span className="ncd-admin-actions">
+                  {needsArtworkRefresh(server.curseforgeStatus) && (
+                    <button
+                      type="button"
+                      className="ncd-admin-btn"
+                      onClick={() => void refreshOne(server)}
+                      disabled={refreshing !== null}
+                    >
+                      {refreshing === server.uuid ? 'Refreshing…' : 'Refresh art'}
+                    </button>
+                  )}
                   <button type="button" className="ncd-admin-btn" onClick={() => setModpackFor(server)}>
                     {server.curseforge || server.modpack ? 'Change' : 'Choose pack'}
                   </button>
