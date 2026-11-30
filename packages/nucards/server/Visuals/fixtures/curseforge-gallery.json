@@ -1,0 +1,72 @@
+[
+  {
+    "name": "a low-resolution title card loses to a real screenshot",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/1/1/title.png", "width": 480, "height": 270 },
+      { "url": "https://media.forgecdn.net/attachments/1/2/play.png", "width": 1920, "height": 1080 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/1/2/play.png"
+  },
+  {
+    "name": "a wide but thin banner loses to the same width with more height",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/2/1/banner.png", "width": 1920, "height": 253 },
+      { "url": "https://media.forgecdn.net/attachments/2/2/play.png", "width": 1920, "height": 723 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/2/2/play.png"
+  },
+  {
+    "name": "identical sizes keep the API order, so warm runs stay stable",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/3/1/first.png", "width": 2560, "height": 1440 },
+      { "url": "https://media.forgecdn.net/attachments/3/2/second.png", "width": 2560, "height": 1440 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/3/1/first.png"
+  },
+  {
+    "name": "an animated GIF and a foreign host are never backgrounds",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/4/1/loop.gif", "width": 3840, "height": 2160 },
+      { "url": "https://evil.example/4/2/shot.png", "width": 3840, "height": 2160 },
+      { "url": "https://media.forgecdn.net/attachments/4/3/real.png", "width": 1600, "height": 900 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/4/3/real.png"
+  },
+  {
+    "name": "nothing reaches the minimum width, so the largest measured one is used",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/5/1/small.png", "width": 320, "height": 180 },
+      { "url": "https://media.forgecdn.net/attachments/5/2/larger.png", "width": 640, "height": 360 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/5/2/larger.png"
+  },
+  {
+    "name": "unmeasurable screenshots fall back to the first in API order",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/6/1/first.png" },
+      { "url": "https://media.forgecdn.net/attachments/6/2/second.png" },
+      { "url": "https://media.forgecdn.net/attachments/6/3/third.png" }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/6/1/first.png"
+  },
+  {
+    "name": "a measured screenshot still beats an unmeasurable one",
+    "screenshots": [
+      { "url": "https://media.forgecdn.net/attachments/7/1/first.png" },
+      { "url": "https://media.forgecdn.net/attachments/7/2/measured.png", "width": 1280, "height": 720 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/7/2/measured.png"
+  },
+  {
+    "name": "the thumbnail is only a candidate when the full image has no CDN URL",
+    "screenshots": [
+      {
+        "thumbnailUrl": "https://media.forgecdn.net/attachments/thumbnails/8/1/310/172/only.png",
+        "width": 310,
+        "height": 172
+      },
+      { "url": "https://media.forgecdn.net/attachments/8/2/full.png", "width": 1920, "height": 1080 }
+    ],
+    "expected": "https://media.forgecdn.net/attachments/8/2/full.png"
+  }
+]
