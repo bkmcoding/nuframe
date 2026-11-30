@@ -11,7 +11,13 @@ export const VISUALS_READY_EVENT = 'nupanel:visuals-ready';
 export const VISUALS_TTL_MS = 60_000;
 export const VISUALS_NEGATIVE_TTL_MS = 120_000;
 
-export type VisualSource = 'config' | 'egg' | 'description' | 'steam' | 'modpack';
+export type VisualSource =
+  | 'config'
+  | 'egg'
+  | 'description'
+  | 'steam'
+  | 'modpack'
+  | 'provider';
 
 export type VisualGlyph = 'gamepad' | 'flame' | 'boxes' | 'leaf' | 'sparkles' | 'server';
 
@@ -107,6 +113,9 @@ const SOURCES: readonly VisualSource[] = [
   'description',
   'steam',
   'modpack',
+  // A pack provider's default background: real art for the icon-only packs
+  // that publish no screenshot, still behind every manual URL.
+  'provider',
 ];
 
 export function isUuid(value: unknown): value is string {

@@ -51,3 +51,35 @@ describe('parseVisualResponse modpack identity', () => {
     expect(parseVisualResponse(response({ modpack: { provider: 'curseforge', id: '715572', slug: null, source: 'search' } }))).toBeNull();
   });
 });
+
+describe('parseVisualResponse background candidates', () => {
+  it('keeps the provider default tier after the pack gallery', () => {
+    const parsed = parseVisualResponse(
+      response({
+        background: {
+          candidates: [
+            { url: 'https://media.forgecdn.net/gallery.png', source: 'modpack' },
+            { url: 'https://cdn.example.com/curseforge.png', source: 'provider' },
+          ],
+        },
+      })
+    );
+
+    expect(parsed?.servers[UUID].background.candidates).toEqual([
+      { url: 'https://media.forgecdn.net/gallery.png', source: 'modpack' },
+      { url: 'https://cdn.example.com/curseforge.png', source: 'provider' },
+    ]);
+  });
+
+  it('still rejects an unknown source', () => {
+    expect(
+      parseVisualResponse(
+        response({
+          background: {
+            candidates: [{ url: 'https://cdn.example.com/curseforge.png', source: 'magic' }],
+          },
+        })
+      )
+    ).toBeNull();
+  });
+});
