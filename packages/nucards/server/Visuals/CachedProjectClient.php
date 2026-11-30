@@ -38,9 +38,13 @@ abstract class CachedProjectClient
 
     /**
      * @param  array{id: string|null, slug: string|null}  $target
+     * @param  bool  $retryFailure  Try a target whose last attempt failed instead of
+     *                              waiting out its failure window. An administrator
+     *                              pressing Refresh means "try again now"; a fleet
+     *                              warm keeps the window so an outage costs one request.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmProject(array $target): ?array
+    public function warmProject(array $target, bool $retryFailure = false): ?array
     {
         $cached = $this->cachedProject($target);
         if ($cached !== null) {
@@ -48,7 +52,7 @@ abstract class CachedProjectClient
         }
 
         foreach ($this->keys($target) as $key) {
-            if (Cache::has($this->failureCacheKey($key))) {
+            if (! $retryFailure && Cache::has($this->failureCacheKey($key))) {
                 continue;
             }
 
@@ -68,6 +72,9 @@ abstract class CachedProjectClient
                 $project,
                 now()->addMinutes(self::PROJECT_TTL_MINUTES)
             );
+            // Otherwise a retried target would still read as failed for the
+            // rest of its window.
+            Cache::forget($this->failureCacheKey($key));
 
             return $project;
         }
