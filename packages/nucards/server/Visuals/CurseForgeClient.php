@@ -29,6 +29,15 @@ final class CurseForgeClient extends CachedProjectClient
      */
     private const MIN_GALLERY_WIDTH = 960;
 
+    /**
+     * The proxy reports no screenshot dimensions, so the head of the gallery is
+     * measured instead. A pack with twenty screenshots must not turn one warm
+     * run into twenty image downloads.
+     */
+    private const MAX_GALLERY_PROBES = 4;
+    private const PROBE_BYTES = 32767;
+    private const PROBE_TIMEOUT_SECONDS = 2;
+
     protected function cachePrefix(): string
     {
         return 'nucards:curseforge';
@@ -259,15 +268,35 @@ final class CurseForgeClient extends CachedProjectClient
     }
 
     /**
-     * The best card background among a project's screenshots. Dimensions the
-     * payload reports are used as-is; the largest area wins, then width, then
-     * height, then the API's own order.
+     * The best card background among a project's screenshots.
+     *
+     * curse.tools publishes no dimensions, so the first few images are
+     * measured from their headers and the largest one above the minimum width
+     * wins. Dimensions a payload does report are used as-is. The result is
+     * deterministic: area, then width, then height, then the API's own order.
      */
     private function gallery(mixed $screenshots): ?string
     {
         $candidates = $this->galleryCandidates($screenshots);
         if ($candidates === []) {
             return null;
+        }
+
+        $probes = 0;
+        foreach ($candidates as $index => $candidate) {
+            if ($candidate['width'] !== null) {
+                continue;
+            }
+            if ($probes >= self::MAX_GALLERY_PROBES) {
+                break;
+            }
+            $probes++;
+
+            $size = $this->gallerySize($candidate['url']);
+            if ($size !== null) {
+                $candidates[$index]['width'] = $size['width'];
+                $candidates[$index]['height'] = $size['height'];
+            }
         }
 
         return self::pickGallery($candidates);
@@ -357,5 +386,30 @@ final class CurseForgeClient extends CachedProjectClient
             is_int($width) && $width > 0 ? $width : null,
             is_int($height) && $height > 0 ? $height : null,
         ];
+    }
+
+    /**
+     * Read a screenshot's pixel size from its header. Only the first 32 KB are
+     * requested, and any failure is a miss rather than an error: a pack without
+     * a measurable screenshot keeps the API's order.
+     *
+     * @return array{width: int, height: int}|null
+     */
+    private function gallerySize(string $url): ?array
+    {
+        try {
+            $response = Http::withHeaders([
+                'User-Agent' => self::USER_AGENT,
+                'Range' => 'bytes=0-'.self::PROBE_BYTES,
+            ])->timeout(self::PROBE_TIMEOUT_SECONDS)->get($url);
+        } catch (Throwable) {
+            return null;
+        }
+
+        if (! $response->successful()) {
+            return null;
+        }
+
+        return ImageSize::fromBytes((string) $response->body());
     }
 }
