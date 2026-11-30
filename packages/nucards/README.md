@@ -63,7 +63,9 @@ Artwork is resolved in this order, stopping at the first usable hit:
 2. `artByEgg[<game key>]` — a custom URL for every server of one game
 3. `[banner: https://...]` in the server description — set by the server owner
 4. Steam key art — only when `artSource` is `"steam"`
-5. Seeded cover — generated from the server UUID, always available
+5. The linked pack's own gallery image, from Modrinth or CurseForge
+6. `providerArt[<provider>]` — that provider's default background, when the pack has no usable screenshot
+7. Seeded cover — generated from the server UUID, always available
 
 The terminal tier is not one motif per game. Each cover is generated deterministically from the server's UUID: the game selects the palette and composition family, and the seed selects the hue, focal point, shapes and accent. Minecraft and Palworld get a voxel island, Rust a ringed planet, ARK and Valheim layered ridges, and other games aurora ribbons; a seeded sun anchors the upper right of every cover. Two Minecraft servers therefore look related without looking identical. The same server always gets the same cover, there is no network request, and the generated SVG is a data URI that cannot 404.
 
@@ -168,6 +170,23 @@ Valid game keys: `rust`, `ark`, `valheim`, `palworld`, `7dtd`, `terraria`, `gmod
 
 Per-server `art` always wins over `artByEgg`. Both are matched case-insensitively against the egg name, Docker image, egg tags and startup invocation, so a `Paper` egg resolves to `minecraft` and SteamCMD games work without an egg name being exposed by the list API.
 
+### `providerArt` — one fallback background per provider
+
+Maps a pack provider to the image every card should use when that provider's pack has no usable screenshot. It sits between the pack's own gallery image and the generated cover, so a real screenshot still wins, and a manual background is never overridden.
+
+```json
+{
+  "providerArt": {
+    "curseforge": "https://cdn.example.com/banners/curseforge-pack.png",
+    "modrinth": "https://cdn.example.com/banners/modrinth-pack.png"
+  }
+}
+```
+
+This is the direct fix for the CurseForge packs that publish no screenshots at all (the 13 listed under [`curseforge`](#curseforge--curseforge-modpack-art)): one entry gives every one of them real art instead of the generated cover, while **Admin → NuCards** keeps labelling them **CurseForge has no screenshots** and offering a per-server **Set fallback**.
+
+Only `modrinth` and `curseforge` keys are read; anything else is ignored, and the URL must be `https://` like every other background. A server whose pack has not been warmed yet is left alone, because the card's own lookup may still find a screenshot. It is a `textarea` setting in **Admin → Extensions → NuCards**, like the other maps.
+
 ### `modpack` — Modrinth modpack art
 
 Maps a server UUID to a Modrinth project slug or 8-character project id. The project's icon replaces the generic tile glyph, its first non-animated gallery image can become the card background, and its dominant colour tints the memory bar only.
@@ -228,9 +247,9 @@ Server owners can set this themselves with `[modpack: curseforge:all-the-mods-9]
 
 Specific variants are checked before their base pack, so `All the Mods 9 - To the Sky` maps to ATM9 Sky rather than ATM9.
 
-The project's icon replaces the tile glyph. Its **largest non-animated screenshot at least 960 px wide** can become the card background: curse.tools reports no dimensions, so a warm run measures the first four images' headers with a 32 KB range request each, keeps the largest at or above the minimum, and falls back to the widest measured one when the whole gallery is smaller. Ties go to the wider image, then the taller, then the API's own order, so the same payload always yields the same URL. A pack that has no screenshot (ATM9, for example) still gets its icon.
+The project's icon replaces the tile glyph. Its **largest non-animated screenshot at least 960 px wide** can become the card background: curse.tools reports no dimensions, so a warm run measures the first four images' headers with a 32 KB range request each, keeps the largest at or above the minimum, and falls back to the widest measured one when the whole gallery is smaller. Ties go to the wider image, then the taller, then the API's own order, so the same payload always yields the same URL. A pack that has no screenshot (ATM9, for example) still gets its icon. Measuring touches only `media.forgecdn.net`, at most four images per project, and only when that project's 24-hour cache is cold or forced.
 
-CurseForge backgrounds therefore depend on what the pack author uploaded. ATM9, ATM11, ATM6, RLCraft, Vault Hunters 2, The Pixelmon Modpack, Create: Above and Beyond, SkyFactory 4, SevTech, MeatballCraft, FTB Skies, FTB StoneBlock 3 and Better MC (NeoForge) publish no screenshots at all, so their cards keep the generated cover. **Admin → NuCards** labels that state **CurseForge has no screenshots · generated cover in use** and offers **Set fallback**, rather than leaving it to look like a failed lookup. CurseForge project ids are stable, so each entry stores the numeric id next to its slug. Lookups try the id first and fall back to the slug. The browser cache holds hits for a day and misses for ten minutes per key.
+CurseForge backgrounds therefore depend on what the pack author uploaded. ATM9, ATM11, ATM6, RLCraft, Vault Hunters 2, The Pixelmon Modpack, Create: Above and Beyond, SkyFactory 4, SevTech, MeatballCraft, FTB Skies, FTB StoneBlock 3 and Better MC (NeoForge) publish no screenshots at all, so their cards use [`providerArt.curseforge`](#providerart--one-fallback-background-per-provider) when it is set and the generated cover otherwise. **Admin → NuCards** labels that state **CurseForge has no screenshots · fallback art in use** and offers **Set fallback**, rather than leaving it to look like a failed lookup. CurseForge project ids are stable, so each entry stores the numeric id next to its slug. Lookups try the id first and fall back to the slug. The browser cache holds hits for a day and misses for ten minutes per key.
 
 A standard CurseForge manifest is not a reliable parent-pack identity: its `files[].projectID` entries identify child mods, not the pack itself. NuCards therefore promotes only an explicit parent id from the manifest or CurseForge instance metadata; otherwise it resolves the manifest’s pack name and keeps the catalogue as the final fallback. Run `php artisan nucards:visuals:warm --force` after adding or replacing a server pack.
 
