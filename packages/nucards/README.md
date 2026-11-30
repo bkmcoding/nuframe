@@ -228,7 +228,7 @@ Server owners can set this themselves with `[modpack: curseforge:all-the-mods-9]
 
 Specific variants are checked before their base pack, so `All the Mods 9 - To the Sky` maps to ATM9 Sky rather than ATM9.
 
-The project's icon replaces the tile glyph. Its first non-animated screenshot can become the card background, exactly as with Modrinth; a pack that has no screenshot (ATM9, for example) still gets its icon.
+The project's icon replaces the tile glyph. Its **largest non-animated screenshot at least 960 px wide** can become the card background: curse.tools reports no dimensions, so a warm run measures the first four images' headers with a 32 KB range request each, keeps the largest at or above the minimum, and falls back to the widest measured one when the whole gallery is smaller. Ties go to the wider image, then the taller, then the API's own order, so the same payload always yields the same URL. A pack that has no screenshot (ATM9, for example) still gets its icon.
 
 CurseForge backgrounds therefore depend on what the pack author uploaded. ATM9, ATM11, ATM6, RLCraft, Vault Hunters 2, The Pixelmon Modpack, Create: Above and Beyond, SkyFactory 4, SevTech, MeatballCraft, FTB Skies, FTB StoneBlock 3 and Better MC (NeoForge) publish no screenshots at all, so their cards keep the generated cover. **Admin → NuCards** labels that state **CurseForge has no screenshots · generated cover in use** and offers **Set fallback**, rather than leaving it to look like a failed lookup. CurseForge project ids are stable, so each entry stores the numeric id next to its slug. Lookups try the id first and fall back to the slug. The browser cache holds hits for a day and misses for ten minutes per key.
 
