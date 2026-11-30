@@ -631,6 +631,13 @@
   color: var(--ncd-ink-muted);
 }
 
+.ncd-admin-head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
 .ncd-admin-filter {
   display: flex;
   align-items: center;
