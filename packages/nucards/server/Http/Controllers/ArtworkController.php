@@ -12,6 +12,7 @@ use NuCards\Visuals\CurseForgeManifestReader;
 use NuCards\Visuals\GameOverride;
 use NuCards\Visuals\ModpackCatalog;
 use NuCards\Visuals\VisualSettings;
+use NuCards\Visuals\VisualsWarmer;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Services\Extensions\ExtensionSettings;
@@ -120,6 +121,37 @@ class ArtworkController extends Controller
         }
 
         return $curseforge->failedRecently($target) ? 'unavailable' : 'missing';
+    }
+
+    /**
+     * Re-resolve artwork for one server. This is the only admin action that
+     * contacts a third party: it runs the same warm work as
+     * `nucards:visuals:warm` — same target resolution, same caches — then
+     * reports the cache-only state the row already knows, so the page never
+     * has to guess whether the lookup helped.
+     */
+    public function refresh(Server $server, VisualsWarmer $warmer, CurseForgeClient $curseforge): JsonResponse
+    {
+        $visuals = VisualSettings::load();
+        $warmer->warmArtwork($server, $visuals, retryFailures: true);
+
+        return new JsonResponse([
+            'data' => [$this->refreshedRow($server, $visuals, $curseforge)],
+        ]);
+    }
+
+    /** @return array{uuid: string, curseforgeStatus: string|null} */
+    private function refreshedRow(Server $server, VisualSettings $visuals, CurseForgeClient $curseforge): array
+    {
+        return [
+            'uuid' => $server->uuid,
+            'curseforgeStatus' => $this->curseforgeStatus(
+                $server,
+                $visuals,
+                $curseforge,
+                $visuals->hasArtSource('curseforge')
+            ),
+        ];
     }
 
     public function update(Request $request, Server $server): JsonResponse
