@@ -10,10 +10,10 @@ use Pterodactyl\Models\Server;
 use Throwable;
 
 /**
- * Reads the CurseForge manifest through Wings, but only from the warm command.
- * The dashboard request reads the cached target and never touches a server
- * file. That keeps manifest parsing and any fallback search off the render
- * path.
+ * Reads the CurseForge manifest through Wings, but only from explicit warm
+ * work: the artisan command or an admin refresh. The dashboard request reads
+ * the cached target and never touches a server file. That keeps manifest
+ * parsing and any fallback search off the render path.
  */
 final class CurseForgeManifestReader
 {
@@ -93,8 +93,8 @@ final class CurseForgeManifestReader
     }
 
     /**
-     * Resolve a manifest target for the warm command. An explicit parent id is
-     * used only after the project exists as a modpack; a standard manifest
+     * Resolve a manifest target for explicit warm work. An explicit parent id
+     * is used only after the project exists as a modpack; a standard manifest
      * falls back to an exact title or slug match on the real pack name.
      *
      * @return array{provider: 'curseforge', id: string, slug: null}|null
@@ -102,7 +102,8 @@ final class CurseForgeManifestReader
     public function resolveTarget(
         Server $server,
         CurseForgeClient $client,
-        bool $force = false
+        bool $force = false,
+        bool $retryFailures = false
     ): ?array {
         $cached = self::cachedTargetValue($server->uuid);
         if (! $force && $cached !== null) {
@@ -121,13 +122,13 @@ final class CurseForgeManifestReader
 
             // Verify the id is a modpack before trusting it. A manifest can be
             // edited by a server owner; a child mod id must not become art.
-            if ($client->warmProject($candidate) !== null) {
+            if ($client->warmProject($candidate, $retryFailures) !== null) {
                 $target = $candidate;
             }
         }
 
         if ($target === null && $manifest !== null && $manifest['name'] !== null) {
-            $project = $client->warmByName($manifest['name']);
+            $project = $client->warmByName($manifest['name'], $retryFailures);
             if ($project !== null) {
                 $target = [
                     'provider' => 'curseforge',

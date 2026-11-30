@@ -14,8 +14,9 @@ use Throwable;
  * The official api.curseforge.com requires an API key, and a key shipped to
  * extension code would be readable by every panel user. curse.tools is a
  * documented drop-in proxy with the same response shape and a cache-first
- * backend. This client only runs from the warm command; the dashboard request
- * reads the cache and never waits on a third party.
+ * backend. This client only runs from explicit warm work — the warm command or
+ * an admin refresh; the dashboard request reads the cache and never waits on a
+ * third party.
  */
 final class CurseForgeClient extends CachedProjectClient
 {
@@ -78,12 +79,13 @@ final class CurseForgeClient extends CachedProjectClient
 
     /**
      * Resolve a pack by its real manifest name when the manifest does not
-     * expose a parent project id. This is warm-command work only and accepts
-     * one exact title or slug. A near match is rejected instead of guessed.
+     * expose a parent project id. This is explicit warm work — the artisan
+     * command or an admin refresh — and accepts one exact title or slug. A
+     * near match is rejected instead of guessed.
      *
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmByName(string $name): ?array
+    public function warmByName(string $name, bool $retryFailure = false): ?array
     {
         $name = trim($name);
         if (mb_strlen($name) < 3 || mb_strlen($name) > 200) {
@@ -96,7 +98,7 @@ final class CurseForgeClient extends CachedProjectClient
             return $cached;
         }
 
-        if (Cache::has($this->failureCacheKey($key))) {
+        if (! $retryFailure && Cache::has($this->failureCacheKey($key))) {
             return null;
         }
 
@@ -140,6 +142,7 @@ final class CurseForgeClient extends CachedProjectClient
             $normalized,
             now()->addMinutes(self::PROJECT_TTL_MINUTES)
         );
+        Cache::forget($this->failureCacheKey($key));
 
         return $normalized;
     }
