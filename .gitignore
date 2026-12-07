@@ -6,3 +6,7 @@ release/
 .DS_Store
 .superpowers/
 .local/
+.wrangler/
+
+# Local Hugging Face read token - never commit
+.hf_token
