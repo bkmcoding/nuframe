@@ -107,12 +107,16 @@ final class CurseForgeManifestReader
         ?float $deadline = null
     ): ?array {
         $cached = self::cachedTargetValue($server->uuid);
+        $previous = $cached['target'] ?? null;
         if (! $force && $cached !== null) {
-            return $cached['target'];
+            return $previous;
         }
 
-        if ($deadline !== null && microtime(true) >= $deadline) {
-            return null;
+        // A deadline that stops the lookup proves nothing about the pack.
+        // Keep the target the last successful resolution cached; replacing
+        // it with null would hide a known pack from the dashboard.
+        if (self::expired($deadline)) {
+            return $previous;
         }
 
         $manifest = $this->read($server, $force);
@@ -141,6 +145,10 @@ final class CurseForgeManifestReader
                     'slug' => null,
                 ];
             }
+        }
+
+        if ($target === null && self::expired($deadline)) {
+            return $previous;
         }
 
         Cache::put(
@@ -172,6 +180,11 @@ final class CurseForgeManifestReader
     {
         Cache::forget(self::cacheKey($uuid));
         Cache::forget(self::targetCacheKey($uuid));
+    }
+
+    private static function expired(?float $deadline): bool
+    {
+        return $deadline !== null && microtime(true) >= $deadline;
     }
 
     private function readFile(Server $server, string $path, int $maxBytes): ?string
