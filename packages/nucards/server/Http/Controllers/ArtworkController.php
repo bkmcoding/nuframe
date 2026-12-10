@@ -12,6 +12,7 @@ use NuCards\Visuals\CurseForgeManifestReader;
 use NuCards\Visuals\GameOverride;
 use NuCards\Visuals\ModpackCatalog;
 use NuCards\Visuals\VisualSettings;
+use NuCards\Visuals\VisualsWarmer;
 use Pterodactyl\Http\Controllers\Controller;
 use Pterodactyl\Models\Server;
 use Pterodactyl\Services\Extensions\ExtensionSettings;
@@ -29,6 +30,14 @@ use Pterodactyl\Services\Extensions\ExtensionSettings;
 class ArtworkController extends Controller
 {
     private const MAX_SERVERS = 50;
+
+    /**
+     * Seconds of third-party work one view refresh may spend. A view holds up
+     * to 50 servers, and an unresponsive third party must not hold a PHP
+     * worker (or the administrator's tab) for a minute: the response says how
+     * many rows are still queued for the next click.
+     */
+    private const REFRESH_BUDGET_SECONDS = 20;
 
     public function index(Request $request, CurseForgeClient $curseforge): JsonResponse
     {
@@ -120,6 +129,81 @@ class ArtworkController extends Controller
         }
 
         return $curseforge->failedRecently($target) ? 'unavailable' : 'missing';
+    }
+
+    /**
+     * Re-resolve artwork for one server. This is the only admin action that
+     * contacts a third party: it runs the same warm work as
+     * `nucards:visuals:warm` — same target resolution, same caches — then
+     * reports the cache-only state the row already knows, so the page never
+     * has to guess whether the lookup helped.
+     */
+    public function refresh(Server $server, VisualsWarmer $warmer, CurseForgeClient $curseforge): JsonResponse
+    {
+        $visuals = VisualSettings::load();
+        $warmer->warmArtwork($server, $visuals, retryFailures: true);
+
+        return new JsonResponse([
+            'data' => [$this->refreshedRow($server, $visuals, $curseforge)],
+        ]);
+    }
+
+    /**
+     * Re-resolve artwork for the rows the page is showing. The browser sends
+     * the UUIDs rather than a search string, so exactly the visible set is
+     * refreshed, and unknown or deleted servers are skipped instead of
+     * failing the batch. `remaining` counts the rows the time budget left for
+     * the next click.
+     */
+    public function refreshMany(Request $request, VisualsWarmer $warmer, CurseForgeClient $curseforge): JsonResponse
+    {
+        $data = $request->validate([
+            'uuids' => ['required', 'array', 'min:1', 'max:'.self::MAX_SERVERS],
+            'uuids.*' => ['string', 'max:36'],
+        ]);
+
+        $visuals = VisualSettings::load();
+        $uuids = array_values(array_unique($data['uuids']));
+        $servers = Server::query()
+            ->with(['egg:id,name', 'egg.tags:id,slug'])
+            ->whereIn('uuid', $uuids)
+            ->get(['uuid', 'name', 'egg_id', 'allocation_id', 'description', 'image', 'startup'])
+            ->keyBy('uuid');
+
+        $deadline = microtime(true) + self::REFRESH_BUDGET_SECONDS;
+        $rows = [];
+        $remaining = 0;
+
+        foreach ($uuids as $uuid) {
+            $server = $servers->get($uuid);
+            if (! $server instanceof Server) {
+                continue;
+            }
+
+            if ($remaining > 0 || microtime(true) >= $deadline) {
+                $remaining++;
+                continue;
+            }
+
+            $warmer->warmArtwork($server, $visuals, retryFailures: true);
+            $rows[] = $this->refreshedRow($server, $visuals, $curseforge);
+        }
+
+        return new JsonResponse(['data' => $rows, 'remaining' => $remaining]);
+    }
+
+    /** @return array{uuid: string, curseforgeStatus: string|null} */
+    private function refreshedRow(Server $server, VisualSettings $visuals, CurseForgeClient $curseforge): array
+    {
+        return [
+            'uuid' => $server->uuid,
+            'curseforgeStatus' => $this->curseforgeStatus(
+                $server,
+                $visuals,
+                $curseforge,
+                $visuals->hasArtSource('curseforge')
+            ),
+        ];
     }
 
     public function update(Request $request, Server $server): JsonResponse

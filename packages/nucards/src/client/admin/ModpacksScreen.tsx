@@ -18,6 +18,7 @@ import {
   isHttpsImageUrl,
   mergeModpackHits,
   curseforgeStatusText,
+  needsArtworkRefresh,
   modpackSearchUrl,
   parseAdminServers,
   parseCurseForgeHits,
@@ -27,6 +28,9 @@ import {
   parseModpackInput,
   parseModpackProject,
   parseModpackSearch,
+  parseRefreshResult,
+  refreshableUuids,
+  refreshResultMessage,
   withArtSource,
   type AdminServer,
   type CurseForgeStatus,
@@ -34,6 +38,7 @@ import {
   type ModpackHit,
   type ModpackProvider,
   type ModpackSort,
+  type RefreshResult,
 } from './modpacks';
 
 const API = '/api/admin/extensions/nucards';
@@ -68,6 +73,9 @@ const NEEDS_FALLBACK = new Set<CurseForgeStatus | null>([
   'no-background',
 ]);
 
+/** Not a server UUID, so it cannot collide with a row's own busy marker. */
+const VIEW_REFRESH = 'view';
+
 /**
  * Admin → NuCards.
  *
@@ -94,6 +102,9 @@ export default function ModpacksScreen() {
   // to turn on: otherwise it can only be enabled from the raw settings form.
   const disabledSources = ART_SOURCE_CHOICES.filter((source) => !sources.includes(source));
   const [enabling, setEnabling] = useState<ToggleableSource | null>(null);
+  // One refresh at a time: the row and view actions share the backend throttle,
+  // so starting a second one would only spend an allowance and race the first.
+  const [refreshing, setRefreshing] = useState<string | null>(null);
   const detectByName = resolveDetectByName();
   const unlinkedCount = rows.filter((row) => !row.modpack && !row.curseforge).length;
   // A manual background is already a working fallback, so it is not counted
@@ -113,6 +124,9 @@ export default function ModpacksScreen() {
   const curseforgeNoBackgroundText = curseforgeNoBackgroundMessage(
     rows.filter((row) => !row.art && row.curseforgeStatus === 'no-background').length
   );
+  // A refresh can only change a cold cache or a failed lookup, so the actions
+  // are offered for exactly those rows and nowhere else.
+  const refreshable = refreshableUuids(rows);
 
   // The API searches the whole panel, so the 50-row limit is a page, not a
   // filter. Typing asks the backend instead of hiding loaded rows.
@@ -218,6 +232,55 @@ export default function ModpacksScreen() {
     }
   };
 
+  /**
+   * Patch the cache states the backend just measured. Nothing else about a row
+   * changes, so a refresh never replaces a value the administrator is editing.
+   */
+  const applyRefresh = (result: RefreshResult) => {
+    if (result.rows.length === 0) return;
+
+    const statuses = new Map(result.rows.map((row) => [row.uuid, row.curseforgeStatus]));
+    setRows((current) =>
+      current.map((row) =>
+        statuses.has(row.uuid)
+          ? { ...row, curseforgeStatus: statuses.get(row.uuid) ?? null }
+          : row
+      )
+    );
+  };
+
+  /** Re-resolve one row instead of running the artisan warm command. */
+  const refreshOne = async (server: AdminServer) => {
+    setRefreshing(server.uuid);
+    try {
+      const { data } = await http.post<unknown>(`${API}/servers/${server.uuid}/refresh`);
+      applyRefresh(parseRefreshResult(data));
+      toast.success(`Re-resolved artwork for ${server.name}.`);
+    } catch (error) {
+      toast.error(httpErrorToHuman(error));
+    } finally {
+      setRefreshing(null);
+    }
+  };
+
+  /** Re-resolve every unresolved row in the view, as many as one pass allows. */
+  const refreshView = async () => {
+    const uuids = refreshableUuids(rows);
+    if (uuids.length === 0) return;
+
+    setRefreshing(VIEW_REFRESH);
+    try {
+      const { data } = await http.post<unknown>(`${API}/refresh`, { uuids });
+      const result = parseRefreshResult(data);
+      applyRefresh(result);
+      toast.success(refreshResultMessage(result.rows.length, result.remaining));
+    } catch (error) {
+      toast.error(httpErrorToHuman(error));
+    } finally {
+      setRefreshing(null);
+    }
+  };
+
   return (
     <div className="ncd-admin">
       <header className="ncd-admin-head">
@@ -229,16 +292,30 @@ export default function ModpacksScreen() {
           </p>
         </div>
 
-        <label className="ncd-admin-filter">
-          <Search size={14} strokeWidth={1.75} aria-hidden={true} />
-          <span className="ncd-sr-only">Filter servers</span>
-          <input
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder="Filter by name, UUID or egg"
-          />
-        </label>
+        <div className="ncd-admin-head-tools">
+          <label className="ncd-admin-filter">
+            <Search size={14} strokeWidth={1.75} aria-hidden={true} />
+            <span className="ncd-sr-only">Filter servers</span>
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Filter by name, UUID or egg"
+            />
+          </label>
+          {refreshable.length > 0 && (
+            <button
+              type="button"
+              className="ncd-admin-btn"
+              onClick={() => void refreshView()}
+              disabled={refreshing !== null}
+            >
+              {refreshing === VIEW_REFRESH
+                ? 'Refreshing…'
+                : `Refresh ${refreshable.length} unresolved`}
+            </button>
+          )}
+        </div>
       </header>
 
       {disabledSources.length > 0 && (
@@ -341,6 +418,16 @@ export default function ModpacksScreen() {
                   hasArt={Boolean(server.art)}
                 />
                 <span className="ncd-admin-actions">
+                  {needsArtworkRefresh(server.curseforgeStatus) && (
+                    <button
+                      type="button"
+                      className="ncd-admin-btn"
+                      onClick={() => void refreshOne(server)}
+                      disabled={refreshing !== null}
+                    >
+                      {refreshing === server.uuid ? 'Refreshing…' : 'Refresh art'}
+                    </button>
+                  )}
                   <button type="button" className="ncd-admin-btn" onClick={() => setModpackFor(server)}>
                     {server.curseforge || server.modpack ? 'Change' : 'Choose pack'}
                   </button>
