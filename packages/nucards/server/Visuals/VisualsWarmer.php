@@ -25,10 +25,11 @@ final class VisualsWarmer
     /**
      * Resolve a server's modpack project and Steam app id into the cache.
      *
-     * `$force` re-reads manifests and repeats Steam store searches.
-     * `$retryFailures` ignores a target's failure window, so an administrator
-     * who just clicked Refresh does not have to wait out an outage that has
-     * already passed.
+     * `$force` re-reads manifests, re-resolves pack metadata and repeats
+     * Steam store searches. `$retryFailures` ignores a target's failure
+     * window, so an administrator who just clicked Refresh does not have to
+     * wait out an outage that has already passed; it never repeats a cached
+     * Steam search, which is a store query rather than a failed target.
      *
      * @return list<string> notes for the command output
      */
@@ -54,7 +55,7 @@ final class VisualsWarmer
             $client->warmProject($target, $retryFailures, $force);
         }
 
-        return $this->warmSteam($server, $settings, $force, $retryFailures);
+        return $this->warmSteam($server, $settings, $force);
     }
 
     /**
@@ -66,12 +67,8 @@ final class VisualsWarmer
      *
      * @return list<string>
      */
-    private function warmSteam(
-        Server $server,
-        VisualSettings $settings,
-        bool $force,
-        bool $retryFailures
-    ): array {
+    private function warmSteam(Server $server, VisualSettings $settings, bool $force): array
+    {
         if (! $settings->hasArtSource('steam')) {
             return [];
         }
@@ -86,7 +83,7 @@ final class VisualsWarmer
             return [];
         }
 
-        $appId = SteamStore::warmAppId($eggName, $force || $retryFailures);
+        $appId = SteamStore::warmAppId($eggName, $force);
         if ($appId === null) {
             return [];
         }
