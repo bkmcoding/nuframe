@@ -457,9 +457,9 @@ For each selected server the command:
    eight verified plugin icons.
 
 Run it after changing a pack mapping, installing or updating plugins, or writing
-a plugin manifest. It never scans JARs. `--force` bypasses the manifest cache
-and refreshes the server's plugin-icon cache immediately; Modrinth project
-metadata may still be reused from its 24-hour cache. A missing or invalid
+a plugin manifest. It never scans JARs. `--force` bypasses the manifest cache,
+re-resolves the server's pack metadata and refreshes the plugin-icon cache
+immediately, so a replaced pack is measured again. A missing or invalid
 manifest clears that server's cached plugin icons. Per-server failures are
 reported and the command continues with the next server.
 

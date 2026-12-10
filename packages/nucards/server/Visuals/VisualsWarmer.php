@@ -51,7 +51,7 @@ final class VisualsWarmer
         $target = ModpackCatalog::targetFor($server, $settings, $manifestTarget);
         if ($target !== null) {
             $client = $target['provider'] === 'curseforge' ? $this->curseforge : $this->modrinth;
-            $client->warmProject($target, $retryFailures);
+            $client->warmProject($target, $retryFailures, $force);
         }
 
         return $this->warmSteam($server, $settings, $force, $retryFailures);

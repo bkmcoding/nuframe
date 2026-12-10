@@ -23,7 +23,7 @@ final class WarmVisualsCommand extends Command
 {
     protected $signature = 'nucards:visuals:warm
         {server? : Server UUID, short identifier, or exact name to warm}
-        {--force : Re-read manifests, replace cached plugin icons and repeat Steam store searches}';
+        {--force : Re-read manifests, re-resolve pack metadata, replace cached plugin icons and repeat Steam store searches}';
 
     protected $description = 'Warm NuCards modpack, Steam and plugin manifest caches without scanning JAR files';
 

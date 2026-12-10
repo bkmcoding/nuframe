@@ -42,17 +42,22 @@ abstract class CachedProjectClient
      *                              waiting out its failure window. An administrator
      *                              pressing Refresh means "try again now"; a fleet
      *                              warm keeps the window so an outage costs one request.
+     * @param  bool  $force  Re-resolve a cached project instead of returning it, so
+     *                       a replaced pack is measured again. A forced warm also
+     *                       ignores the failure window.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmProject(array $target, bool $retryFailure = false): ?array
+    public function warmProject(array $target, bool $retryFailure = false, bool $force = false): ?array
     {
-        $cached = $this->cachedProject($target);
-        if ($cached !== null) {
-            return $cached;
+        if (! $force) {
+            $cached = $this->cachedProject($target);
+            if ($cached !== null) {
+                return $cached;
+            }
         }
 
         foreach ($this->keys($target) as $key) {
-            if (! $retryFailure && Cache::has($this->failureCacheKey($key))) {
+            if (! $force && ! $retryFailure && Cache::has($this->failureCacheKey($key))) {
                 continue;
             }
 
