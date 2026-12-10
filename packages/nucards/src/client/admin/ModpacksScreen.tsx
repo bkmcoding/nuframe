@@ -12,10 +12,12 @@ import {
   MODPACK_PAGE_SIZE,
   MODPACK_SORT_OPTIONS,
   curseforgeFallbackMessage,
+  curseforgeNoBackgroundMessage,
   curseforgeSearchUrl,
   formatDownloadCount,
   isHttpsImageUrl,
   mergeModpackHits,
+  curseforgeStatusText,
   modpackSearchUrl,
   parseAdminServers,
   parseCurseForgeHits,
@@ -27,6 +29,7 @@ import {
   parseModpackSearch,
   withArtSource,
   type AdminServer,
+  type CurseForgeStatus,
   type GameScope,
   type ModpackHit,
   type ModpackProvider,
@@ -38,6 +41,32 @@ const PROVIDER_LABEL: Record<ModpackProvider, string> = {
   modrinth: 'Modrinth',
   curseforge: 'CurseForge',
 };
+
+/** The third-party sources this page can turn on. The preset is always on. */
+const ART_SOURCE_CHOICES = ['steam', 'modrinth', 'curseforge'] as const;
+type ToggleableSource = (typeof ART_SOURCE_CHOICES)[number];
+
+const SOURCE_COPY: Record<ToggleableSource, { label: string; note: string }> = {
+  steam: {
+    label: 'Steam',
+    note: 'Steam key art is off, so Steam titles keep the generated cover; eggs outside the catalogue also need the warm command.',
+  },
+  modrinth: {
+    label: 'Modrinth',
+    note: 'Modrinth artwork is off, so Modrinth packs picked here will not render.',
+  },
+  curseforge: {
+    label: 'CurseForge',
+    note: 'CurseForge artwork is off, so CurseForge packs picked here will not render.',
+  },
+};
+
+/** Cache states where the card has no CurseForge background of its own. */
+const NEEDS_FALLBACK = new Set<CurseForgeStatus | null>([
+  'unavailable',
+  'missing',
+  'no-background',
+]);
 
 /**
  * Admin → NuCards.
@@ -61,7 +90,10 @@ export default function ModpacksScreen() {
   const [sources, setSources] = useState<string[]>(() => resolveArtSources());
   const modrinthOn = sources.includes('modrinth');
   const curseforgeOn = sources.includes('curseforge');
-  const [enabling, setEnabling] = useState<ModpackProvider | null>(null);
+  // Steam has no pack picker, but it is still a source this page must be able
+  // to turn on: otherwise it can only be enabled from the raw settings form.
+  const disabledSources = ART_SOURCE_CHOICES.filter((source) => !sources.includes(source));
+  const [enabling, setEnabling] = useState<ToggleableSource | null>(null);
   const detectByName = resolveDetectByName();
   const unlinkedCount = rows.filter((row) => !row.modpack && !row.curseforge).length;
   // A manual background is already a working fallback, so it is not counted
@@ -75,6 +107,11 @@ export default function ModpacksScreen() {
   const curseforgeFallbackText = curseforgeFallbackMessage(
     curseforgeUnavailable,
     curseforgeMissing
+  );
+  // Icon-only packs are a CurseForge data gap, not a broken lookup, and the
+  // bundled catalogue has enough of them that per-row labels alone hide it.
+  const curseforgeNoBackgroundText = curseforgeNoBackgroundMessage(
+    rows.filter((row) => !row.art && row.curseforgeStatus === 'no-background').length
   );
 
   // The API searches the whole panel, so the 50-row limit is a page, not a
@@ -167,13 +204,13 @@ export default function ModpacksScreen() {
     }
   };
 
-  const enableSource = async (provider: ModpackProvider) => {
-    setEnabling(provider);
+  const enableSource = async (source: ToggleableSource) => {
+    setEnabling(source);
     try {
-      const next = withArtSource(sources, provider);
+      const next = withArtSource(sources, source);
       await http.put(`${API}/preferences`, { artSource: next });
       setSources(next);
-      toast.success(`${PROVIDER_LABEL[provider]} artwork enabled. Reload the Panel to apply it.`);
+      toast.success(`${SOURCE_COPY[source].label} artwork enabled. Reload the Panel to apply it.`);
     } catch (cause) {
       toast.error(httpErrorToHuman(cause));
     } finally {
@@ -204,36 +241,24 @@ export default function ModpacksScreen() {
         </label>
       </header>
 
-      {(!modrinthOn || !curseforgeOn) && (
+      {disabledSources.length > 0 && (
         <div className="ncd-admin-note">
-          <span>
-            {!modrinthOn && !curseforgeOn
-              ? 'Modpack artwork is off, so picked packs will not render.'
-              : `${
-                  !modrinthOn ? 'Modrinth' : 'CurseForge'
-                } artwork is off, so packs picked from it will not render.`}
-          </span>
+          <span>{disabledSources.map((source) => SOURCE_COPY[source].note).join(' ')}</span>
           <span className="ncd-admin-actions">
-            {!modrinthOn && (
-              <button
-                type="button"
-                className="ncd-admin-btn"
-                onClick={() => void enableSource('modrinth')}
-                disabled={enabling !== null}
-              >
-                {enabling === 'modrinth' ? 'Enabling…' : 'Enable Modrinth artwork'}
-              </button>
-            )}
-            {!curseforgeOn && (
-              <button
-                type="button"
-                className="ncd-admin-btn"
-                onClick={() => void enableSource('curseforge')}
-                disabled={enabling !== null}
-              >
-                {enabling === 'curseforge' ? 'Enabling…' : 'Enable CurseForge artwork'}
-              </button>
-            )}
+            {disabledSources.map((source) => {
+              const { label } = SOURCE_COPY[source];
+              return (
+                <button
+                  key={source}
+                  type="button"
+                  className="ncd-admin-btn"
+                  onClick={() => void enableSource(source)}
+                  disabled={enabling !== null}
+                >
+                  {enabling === source ? 'Enabling…' : `Enable ${label} artwork`}
+                </button>
+              );
+            })}
           </span>
         </div>
       )}
@@ -257,6 +282,16 @@ export default function ModpacksScreen() {
           <span>{curseforgeFallbackText}</span>
           <span className="ncd-admin-meta">
             Use <strong>Set fallback</strong> in the Background column. It is the same per-server URL field as before.
+          </span>
+        </div>
+      )}
+
+      {!loading && !error && curseforgeNoBackgroundText && (
+        <div className="ncd-admin-note ncd-admin-note-quiet" role="status">
+          <span>{curseforgeNoBackgroundText}</span>
+          <span className="ncd-admin-meta">
+            A CurseForge data gap rather than a failed lookup. Each affected row is labelled below;
+            <strong> Set fallback</strong> replaces the generated cover.
           </span>
         </div>
       )}
@@ -300,20 +335,10 @@ export default function ModpacksScreen() {
                     {detectByName ? 'Automatic egg/name lookup may apply' : 'Automatic egg lookup may apply'}
                   </span>
                 )}
-                {server.curseforgeStatus === 'unavailable' && (
-                  <span className="ncd-admin-error">
-                    {server.art
-                      ? 'CurseForge unavailable · manual background in use'
-                      : 'CurseForge lookup failed · preset artwork in use'}
-                  </span>
-                )}
-                {server.curseforgeStatus === 'missing' && (
-                  <span className="ncd-admin-warn">
-                    {server.art
-                      ? 'CurseForge art not cached · manual background in use'
-                      : 'CurseForge art not cached · run warm or set fallback'}
-                  </span>
-                )}
+                <CurseForgeStatusLine
+                  status={server.curseforgeStatus}
+                  hasArt={Boolean(server.art)}
+                />
                 <span className="ncd-admin-actions">
                   <button type="button" className="ncd-admin-btn" onClick={() => setModpackFor(server)}>
                     {server.curseforge || server.modpack ? 'Change' : 'Choose pack'}
@@ -365,7 +390,7 @@ export default function ModpacksScreen() {
                   <button type="button" className="ncd-admin-btn" onClick={() => setArtFor(server)}>
                     {server.art
                       ? 'Change URL'
-                      : server.curseforgeStatus === 'unavailable' || server.curseforgeStatus === 'missing'
+                      : NEEDS_FALLBACK.has(server.curseforgeStatus)
                         ? 'Set fallback'
                         : 'Set URL'}
                   </button>
@@ -432,6 +457,26 @@ export default function ModpacksScreen() {
         />
       )}
     </div>
+  );
+}
+
+/**
+ * One row's CurseForge cache state. An outage reads as an error, while a cold
+ * cache or a pack whose author uploaded no screenshot is a warning with a
+ * concrete next step.
+ */
+function CurseForgeStatusLine({
+  status,
+  hasArt,
+}: {
+  status: CurseForgeStatus | null;
+  hasArt: boolean;
+}) {
+  const text = curseforgeStatusText(status, hasArt);
+  if (!text) return null;
+
+  return (
+    <span className={status === 'unavailable' ? 'ncd-admin-error' : 'ncd-admin-warn'}>{text}</span>
   );
 }
 

@@ -12,7 +12,11 @@ export type { ModpackProvider } from '../modpackTypes';
 
 export type GameScope = 'server' | 'egg';
 
-export type CurseForgeStatus = 'ready' | 'missing' | 'unavailable';
+export type CurseForgeStatus = 'ready' | 'no-background' | 'missing' | 'unavailable';
+
+/** Every artwork source the panel can enable, including the local preset. */
+const ART_SOURCE_ORDER = ['preset', 'steam', 'modrinth', 'curseforge'] as const;
+export type ArtSourceName = (typeof ART_SOURCE_ORDER)[number];
 export interface AdminServer {
   uuid: string;
   name: string;
@@ -356,7 +360,12 @@ export function parseAdminServers(payload: unknown): AdminServer[] {
 
     const status = value.curseforgeStatus;
     const curseforgeStatus: CurseForgeStatus | null =
-      status === 'ready' || status === 'missing' || status === 'unavailable' ? status : null;
+      status === 'ready' ||
+      status === 'no-background' ||
+      status === 'missing' ||
+      status === 'unavailable'
+        ? status
+        : null;
 
     return [
       {
@@ -383,28 +392,73 @@ export function curseforgeFallbackMessage(unavailable: number, missing: number):
 
   if (unavailable > 0) {
     parts.push(
-      `${unavailable} ${
-        unavailable === 1 ? 'server could' : 'servers could'
-      } not load CurseForge artwork; curse.tools may be unavailable.`
+      `${unavailable} ${unavailable === 1 ? 'server could' : 'servers could'} not load CurseForge artwork; curse.tools may be unavailable.`
     );
   }
 
   if (missing > 0) {
     parts.push(
-      `${missing} ${
-        missing === 1 ? 'server has' : 'servers have'
-      } no cached CurseForge artwork yet.`
+      `${missing} ${missing === 1 ? 'server has' : 'servers have'} no cached CurseForge artwork yet.`
     );
   }
 
-  return parts.length > 0
-    ? `${parts.join(' ')} Cached and manual artwork is unaffected. Run the warm command, or set a fallback image.`
-    : null;
+  if (parts.length === 0) return null;
+
+  return `${parts.join(' ')} Cached and manual artwork is unaffected. Run the warm command, or set a fallback image.`;
 }
 
-/** Add one provider to the enabled sources without dropping the others. */
-export function withArtSource(sources: readonly string[], source: ModpackProvider): string[] {
-  const allowed = ['preset', 'steam', 'modrinth', 'curseforge'];
-  const next = sources.filter((value) => allowed.includes(value));
+/**
+ * One sentence for the aggregate notice. A dozen rows labelled "no
+ * screenshots" bury the signal, so the count is stated once above the table.
+ * The caller excludes rows with a manual background, which is already working.
+ */
+export function curseforgeNoBackgroundMessage(count: number): string | null {
+  const total = Math.floor(count);
+  if (!(total > 0)) return null;
+
+  return total === 1
+    ? '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card keeps the generated cover.'
+    : `${total} servers in this view use CurseForge packs that publish no screenshots, so their cards keep the generated cover.`;
+}
+
+/** Add one source to the enabled list without dropping the others. */
+export function withArtSource(sources: readonly string[], source: ArtSourceName): string[] {
+  const next = sources.filter((value): value is ArtSourceName =>
+    ART_SOURCE_ORDER.some((known) => known === value)
+  );
   return next.includes(source) ? next : [...next, source];
+}
+
+/**
+ * One phrase per cache state. `no-background` is not a failure: the project is
+ * cached and its icon renders, but CurseForge publishes no screenshot, so the
+ * card keeps the generated cover.
+ */
+const CURSEFORGE_STATUS_COPY: Record<
+  Exclude<CurseForgeStatus, 'ready'>,
+  { cause: string; withoutArt: string }
+> = {
+  unavailable: {
+    cause: 'CurseForge unavailable',
+    withoutArt: 'CurseForge lookup failed · preset artwork in use',
+  },
+  missing: {
+    cause: 'CurseForge art not cached',
+    withoutArt: 'CurseForge art not cached · run warm or set fallback',
+  },
+  'no-background': {
+    cause: 'CurseForge has no screenshots',
+    withoutArt: 'CurseForge has no screenshots · generated cover in use',
+  },
+};
+
+/** Row copy for one cache state; null keeps a ready or unknown row quiet. */
+export function curseforgeStatusText(
+  status: CurseForgeStatus | null,
+  hasManualArt: boolean
+): string | null {
+  if (status === null || status === 'ready') return null;
+
+  const { cause, withoutArt } = CURSEFORGE_STATUS_COPY[status];
+  return hasManualArt ? `${cause} · manual background in use` : withoutArt;
 }

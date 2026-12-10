@@ -2,7 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
   MODPACK_PAGE_SIZE,
   curseforgeFallbackMessage,
+  curseforgeNoBackgroundMessage,
   curseforgeSearchUrl,
+  curseforgeStatusText,
   formatDownloadCount,
   isHttpsImageUrl,
   isModpackRef,
@@ -297,6 +299,7 @@ describe('parseAdminServers', () => {
         { uuid: 'u2', name: 'Cold', curseforgeStatus: 'missing' },
         { uuid: 'u3', name: 'Ready', curseforgeStatus: 'ready' },
         { uuid: 'u4', name: 'Odd', curseforgeStatus: 'degraded' },
+        { uuid: 'u5', name: 'Icon only', curseforgeStatus: 'no-background' },
       ],
     });
 
@@ -305,6 +308,7 @@ describe('parseAdminServers', () => {
       'missing',
       'ready',
       null,
+      'no-background',
     ]);
   });
 });
@@ -323,6 +327,47 @@ describe('curseforgeFallbackMessage', () => {
   });
 });
 
+describe('curseforgeStatusText', () => {
+  it('names a missing screenshot as a data gap, not a failed lookup', () => {
+    expect(curseforgeStatusText('no-background', false)).toBe(
+      'CurseForge has no screenshots · generated cover in use'
+    );
+    expect(curseforgeStatusText('no-background', true)).toBe(
+      'CurseForge has no screenshots · manual background in use'
+    );
+  });
+
+  it('keeps the outage and cold-cache wording distinct', () => {
+    expect(curseforgeStatusText('unavailable', false)).toContain('lookup failed');
+    expect(curseforgeStatusText('unavailable', true)).toContain('manual background in use');
+    expect(curseforgeStatusText('missing', false)).toContain('run warm');
+  });
+
+  it('says nothing for a ready project or no status', () => {
+    expect(curseforgeStatusText('ready', false)).toBeNull();
+    expect(curseforgeStatusText(null, false)).toBeNull();
+  });
+});
+
+describe('curseforgeNoBackgroundMessage', () => {
+  it('counts the affected servers in one sentence', () => {
+    expect(curseforgeNoBackgroundMessage(12)).toBe(
+      '12 servers in this view use CurseForge packs that publish no screenshots, so their cards keep the generated cover.'
+    );
+  });
+
+  it('reads naturally for a single server', () => {
+    expect(curseforgeNoBackgroundMessage(1)).toBe(
+      '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card keeps the generated cover.'
+    );
+  });
+
+  it('stays quiet when no pack is affected', () => {
+    expect(curseforgeNoBackgroundMessage(0)).toBeNull();
+    expect(curseforgeNoBackgroundMessage(-3)).toBeNull();
+  });
+});
+
 describe('withArtSource', () => {
   it('adds a provider without dropping the others', () => {
     expect(withArtSource(['preset', 'modrinth'], 'curseforge')).toEqual([
@@ -331,6 +376,15 @@ describe('withArtSource', () => {
       'curseforge',
     ]);
     expect(withArtSource(['preset', 'steam'], 'modrinth')).toEqual(['preset', 'steam', 'modrinth']);
+  });
+
+  it('enables Steam alongside the catalogues', () => {
+    expect(withArtSource(['preset', 'modrinth'], 'steam')).toEqual([
+      'preset',
+      'modrinth',
+      'steam',
+    ]);
+    expect(withArtSource(['preset'], 'steam')).toEqual(['preset', 'steam']);
   });
 
   it('is idempotent and drops unknown values', () => {
