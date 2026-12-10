@@ -514,14 +514,45 @@ export function parseRefreshResult(payload: unknown): RefreshResult {
   };
 }
 
-/** Report what a refresh actually did, including a pass that ran out of time. */
-export function refreshResultMessage(refreshed: number, remaining: number): string {
-  const total = Math.max(Math.floor(refreshed), 0);
-  const queued = Math.max(Math.floor(remaining), 0);
-  const base = `Re-resolved artwork for ${total} ${total === 1 ? 'server' : 'servers'}.`;
+/**
+ * Report what a view refresh actually did. A row the backend visited can still
+ * be unresolved, so a count of visited rows is not a success count.
+ */
+export function refreshResultMessage(result: RefreshResult): string {
+  const visited = result.rows.length;
+  const unresolved =
+    result.rows.filter((row) => needsArtworkRefresh(row.curseforgeStatus)).length +
+    result.remaining;
 
-  if (queued === 0) return base;
-  return `${base} ${queued} ${
-    queued === 1 ? 'server is' : 'servers are'
-  } still queued — refresh again to continue.`;
+  if (unresolved === 0) {
+    return visited === 0
+      ? 'Nothing needed refreshing.'
+      : `Artwork refreshed for ${visited} ${visited === 1 ? 'server' : 'servers'}.`;
+  }
+
+  const left = `${unresolved} ${
+    unresolved === 1 ? 'server is' : 'servers are'
+  } still unresolved — refresh again to continue.`;
+
+  return visited === 0
+    ? `Refresh finished. ${left}`
+    : `Refresh finished for ${visited} ${visited === 1 ? 'server' : 'servers'}. ${left}`;
+}
+
+/** One row can finish a refresh and still have no cached artwork. */
+export function refreshOneMessage(name: string, status: CurseForgeStatus | null): string {
+  if (status === 'missing') {
+    return `Refresh finished for ${name} — CurseForge art is still not cached.`;
+  }
+  if (status === 'unavailable') {
+    return `Refresh finished for ${name} — CurseForge is still unavailable.`;
+  }
+  if (status === 'no-background') {
+    return `Refresh finished for ${name} — CurseForge has no screenshots.`;
+  }
+  if (status === 'ready') {
+    return `Artwork refreshed for ${name}.`;
+  }
+
+  return `Refresh finished for ${name}.`;
 }

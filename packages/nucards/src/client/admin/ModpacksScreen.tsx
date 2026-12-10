@@ -30,6 +30,7 @@ import {
   parseModpackSearch,
   parseRefreshResult,
   refreshableUuids,
+  refreshOneMessage,
   refreshResultMessage,
   withArtSource,
   type AdminServer,
@@ -254,8 +255,9 @@ export default function ModpacksScreen() {
     setRefreshing(server.uuid);
     try {
       const { data } = await http.post<unknown>(`${API}/servers/${server.uuid}/refresh`);
-      applyRefresh(parseRefreshResult(data));
-      toast.success(`Re-resolved artwork for ${server.name}.`);
+      const result = parseRefreshResult(data);
+      applyRefresh(result);
+      toast.success(refreshOneMessage(server.name, result.rows[0]?.curseforgeStatus ?? null));
     } catch (error) {
       toast.error(httpErrorToHuman(error));
     } finally {
@@ -273,7 +275,7 @@ export default function ModpacksScreen() {
       const { data } = await http.post<unknown>(`${API}/refresh`, { uuids });
       const result = parseRefreshResult(data);
       applyRefresh(result);
-      toast.success(refreshResultMessage(result.rows.length, result.remaining));
+      toast.success(refreshResultMessage(result));
     } catch (error) {
       toast.error(httpErrorToHuman(error));
     } finally {

@@ -22,6 +22,7 @@ import {
   parseModpackSearch,
   parseRefreshResult,
   refreshableUuids,
+  refreshOneMessage,
   refreshResultMessage,
   withArtSource,
 } from '../src/client/admin/modpacks';
@@ -466,16 +467,57 @@ describe('parseRefreshResult', () => {
 });
 
 describe('refreshResultMessage', () => {
-  it('names the count it re-resolved', () => {
-    expect(refreshResultMessage(1, 0)).toBe('Re-resolved artwork for 1 server.');
-    expect(refreshResultMessage(6, 0)).toBe('Re-resolved artwork for 6 servers.');
+  it('claims success only when every visited row resolved', () => {
+    expect(
+      refreshResultMessage({
+        rows: [
+          { uuid: 'a', curseforgeStatus: 'ready' },
+          { uuid: 'b', curseforgeStatus: 'no-background' },
+        ],
+        remaining: 0,
+      })
+    ).toBe('Artwork refreshed for 2 servers.');
   });
 
-  it('says how many rows are queued when the request ran out of time', () => {
-    expect(refreshResultMessage(8, 2)).toBe(
-      'Re-resolved artwork for 8 servers. 2 servers are still queued — refresh again to continue.'
+  it('counts the visited rows that are still unresolved', () => {
+    expect(
+      refreshResultMessage({
+        rows: [
+          { uuid: 'a', curseforgeStatus: 'ready' },
+          { uuid: 'b', curseforgeStatus: 'unavailable' },
+        ],
+        remaining: 0,
+      })
+    ).toBe(
+      'Refresh finished for 2 servers. 1 server is still unresolved — refresh again to continue.'
     );
-    expect(refreshResultMessage(8, 1)).toContain('1 server is still queued');
+  });
+
+  it('adds the rows the budget left for the next pass', () => {
+    expect(
+      refreshResultMessage({
+        rows: [{ uuid: 'a', curseforgeStatus: 'missing' }],
+        remaining: 3,
+      })
+    ).toBe(
+      'Refresh finished for 1 server. 4 servers are still unresolved — refresh again to continue.'
+    );
+  });
+
+  it('says nothing needed refreshing when the pass touched no row', () => {
+    expect(refreshResultMessage({ rows: [], remaining: 0 })).toBe(
+      'Nothing needed refreshing.'
+    );
+  });
+});
+
+describe('refreshOneMessage', () => {
+  it('confirms a resolved row and reports the states a refresh cannot change', () => {
+    expect(refreshOneMessage('Atlas', 'ready')).toBe('Artwork refreshed for Atlas.');
+    expect(refreshOneMessage('Atlas', 'missing')).toContain('still not cached');
+    expect(refreshOneMessage('Atlas', 'unavailable')).toContain('still unavailable');
+    expect(refreshOneMessage('Atlas', 'no-background')).toContain('no screenshots');
+    expect(refreshOneMessage('Atlas', null)).toBe('Refresh finished for Atlas.');
   });
 });
 
