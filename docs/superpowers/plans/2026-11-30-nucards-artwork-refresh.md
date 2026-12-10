@@ -25,9 +25,10 @@ the existing CurseForge cache states stay truthful.
   take the flag, and a success now clears the marker.
 - **Two routes, one allowance.** `POST /servers/{server:uuid}/refresh` and
   `POST /refresh`, both `throttle:12,1`. The view route takes the UUIDs the
-  page is showing (max 50) so the refreshed set is the visible set, and stops
-  after a 20-second budget, returning `remaining` for the next click instead of
-  holding a PHP worker through a fleet.
+  page is showing (max 50) so the refreshed set is the visible set, and starts
+  no new lookup after a 20-second budget; the call in flight finishes. It
+  returns `remaining` for the next click instead of holding a PHP worker
+  through a fleet.
 - **States stay honest.** A refresh response carries the cache-only
   `curseforgeStatus` the row already displays, so the page patches statuses
   rather than guessing. `ready` and `no-background` rows are not offered a

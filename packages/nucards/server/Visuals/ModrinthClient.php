@@ -23,7 +23,7 @@ final class ModrinthClient extends CachedProjectClient
         return 'nucards:modrinth';
     }
 
-    protected function resolveProject(string $key): ?array
+    protected function resolveProject(string $key, ?float $deadline = null): ?array
     {
         $response = Http::withHeaders(['User-Agent' => self::USER_AGENT])
             ->acceptJson()

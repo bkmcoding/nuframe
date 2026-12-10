@@ -32,10 +32,12 @@ class ArtworkController extends Controller
     private const MAX_SERVERS = 50;
 
     /**
-     * Seconds of third-party work one view refresh may spend. A view holds up
-     * to 50 servers, and an unresponsive third party must not hold a PHP
-     * worker (or the administrator's tab) for a minute: the response says how
-     * many rows are still queued for the next click.
+     * Seconds within which one view refresh may start new third-party work. A
+     * lookup already in flight finishes, so the pass can overrun this by one
+     * call; it never starts another row, project lookup or gallery probe after
+     * it. A view holds up to 50 servers, and an unresponsive third party must
+     * not hold a PHP worker (or the administrator's tab) for a minute: the
+     * response says how many rows are still queued for the next click.
      */
     private const REFRESH_BUDGET_SECONDS = 20;
 
@@ -185,7 +187,7 @@ class ArtworkController extends Controller
                 continue;
             }
 
-            $warmer->warmArtwork($server, $visuals, retryFailures: true);
+            $warmer->warmArtwork($server, $visuals, retryFailures: true, deadline: $deadline);
             $rows[] = $this->refreshedRow($server, $visuals, $curseforge);
         }
 

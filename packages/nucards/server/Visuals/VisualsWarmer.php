@@ -31,31 +31,52 @@ final class VisualsWarmer
      * wait out an outage that has already passed; it never repeats a cached
      * Steam search, which is a store query rather than a failed target.
      *
+     * `$deadline` is an absolute `microtime(true)` value. It stops the steps
+     * that have not started yet, so a view refresh cannot walk a whole fleet
+     * after its budget is spent. A call already in flight finishes.
+     *
      * @return list<string> notes for the command output
      */
     public function warmArtwork(
         Server $server,
         VisualSettings $settings,
         bool $force = false,
-        bool $retryFailures = false
+        bool $retryFailures = false,
+        ?float $deadline = null
     ): array {
         // An explicit config or description tag already wins over manifest
         // detection. Skip the Wings read and name search for those servers;
         // only a cold target or a catalogue match still needs the manifest
         // checked before the catalogue wins.
         $known = ModpackCatalog::targetFor($server, $settings);
-        $manifestTarget = $settings->hasArtSource('curseforge')
+        $manifestTarget = ! self::expired($deadline)
+            && $settings->hasArtSource('curseforge')
             && ($known === null || $known['source'] === 'catalogue')
-            ? $this->curseforgeManifests->resolveTarget($server, $this->curseforge, $force, $retryFailures)
+            ? $this->curseforgeManifests->resolveTarget(
+                $server,
+                $this->curseforge,
+                $force,
+                $retryFailures,
+                $deadline
+            )
             : null;
 
         $target = ModpackCatalog::targetFor($server, $settings, $manifestTarget);
         if ($target !== null) {
             $client = $target['provider'] === 'curseforge' ? $this->curseforge : $this->modrinth;
-            $client->warmProject($target, $retryFailures, $force);
+            $client->warmProject($target, $retryFailures, $force, $deadline);
+        }
+
+        if (self::expired($deadline)) {
+            return [];
         }
 
         return $this->warmSteam($server, $settings, $force);
+    }
+
+    private static function expired(?float $deadline): bool
+    {
+        return $deadline !== null && microtime(true) >= $deadline;
     }
 
     /**

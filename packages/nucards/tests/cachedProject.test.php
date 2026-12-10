@@ -70,7 +70,7 @@ namespace {
             return 'test';
         }
 
-        protected function resolveProject(string $key): ?array
+        protected function resolveProject(string $key, ?float $deadline = null): ?array
         {
             $this->resolves++;
 

@@ -45,15 +45,26 @@ abstract class CachedProjectClient
      * @param  bool  $force  Re-resolve a cached project instead of returning it, so
      *                       a replaced pack is measured again. A forced warm also
      *                       ignores the failure window.
+     * @param  float|null  $deadline  Absolute `microtime(true)` value. No new network
+     *                                work starts after it; a cached entry is still
+     *                                returned.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmProject(array $target, bool $retryFailure = false, bool $force = false): ?array
-    {
+    public function warmProject(
+        array $target,
+        bool $retryFailure = false,
+        bool $force = false,
+        ?float $deadline = null
+    ): ?array {
         if (! $force) {
             $cached = $this->cachedProject($target);
             if ($cached !== null) {
                 return $cached;
             }
+        }
+
+        if ($deadline !== null && microtime(true) >= $deadline) {
+            return $this->cachedProject($target);
         }
 
         foreach ($this->keys($target) as $key) {
@@ -62,7 +73,7 @@ abstract class CachedProjectClient
             }
 
             try {
-                $project = $this->resolveProject($key);
+                $project = $this->resolveProject($key, $deadline);
             } catch (Throwable) {
                 $project = null;
             }
@@ -108,9 +119,11 @@ abstract class CachedProjectClient
     /**
      * Resolve one id or slug to normalized metadata, or null.
      *
+     * @param  float|null  $deadline  Absolute `microtime(true)` value; a client may
+     *                               stop optional work, such as gallery probes.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    abstract protected function resolveProject(string $key): ?array;
+    abstract protected function resolveProject(string $key, ?float $deadline = null): ?array;
 
     /** Cache namespace without the trailing separator, e.g. `nucards:modrinth`. */
     abstract protected function cachePrefix(): string;

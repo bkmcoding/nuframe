@@ -103,11 +103,16 @@ final class CurseForgeManifestReader
         Server $server,
         CurseForgeClient $client,
         bool $force = false,
-        bool $retryFailures = false
+        bool $retryFailures = false,
+        ?float $deadline = null
     ): ?array {
         $cached = self::cachedTargetValue($server->uuid);
         if (! $force && $cached !== null) {
             return $cached['target'];
+        }
+
+        if ($deadline !== null && microtime(true) >= $deadline) {
+            return null;
         }
 
         $manifest = $this->read($server, $force);
@@ -122,13 +127,13 @@ final class CurseForgeManifestReader
 
             // Verify the id is a modpack before trusting it. A manifest can be
             // edited by a server owner; a child mod id must not become art.
-            if ($client->warmProject($candidate, $retryFailures) !== null) {
+            if ($client->warmProject($candidate, $retryFailures, $force, $deadline) !== null) {
                 $target = $candidate;
             }
         }
 
         if ($target === null && $manifest !== null && $manifest['name'] !== null) {
-            $project = $client->warmByName($manifest['name'], $retryFailures);
+            $project = $client->warmByName($manifest['name'], $retryFailures, $deadline);
             if ($project !== null) {
                 $target = [
                     'provider' => 'curseforge',
