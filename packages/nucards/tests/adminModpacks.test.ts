@@ -330,7 +330,7 @@ describe('curseforgeFallbackMessage', () => {
 describe('curseforgeStatusText', () => {
   it('names a missing screenshot as a data gap, not a failed lookup', () => {
     expect(curseforgeStatusText('no-background', false)).toBe(
-      'CurseForge has no screenshots · generated cover in use'
+      'CurseForge has no screenshots · fallback art in use'
     );
     expect(curseforgeStatusText('no-background', true)).toBe(
       'CurseForge has no screenshots · manual background in use'
@@ -352,13 +352,13 @@ describe('curseforgeStatusText', () => {
 describe('curseforgeNoBackgroundMessage', () => {
   it('counts the affected servers in one sentence', () => {
     expect(curseforgeNoBackgroundMessage(12)).toBe(
-      '12 servers in this view use CurseForge packs that publish no screenshots, so their cards keep the generated cover.'
+      '12 servers in this view use CurseForge packs that publish no screenshots, so their cards use the provider default or the generated cover.'
     );
   });
 
   it('reads naturally for a single server', () => {
     expect(curseforgeNoBackgroundMessage(1)).toBe(
-      '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card keeps the generated cover.'
+      '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card uses the provider default or the generated cover.'
     );
   });
 

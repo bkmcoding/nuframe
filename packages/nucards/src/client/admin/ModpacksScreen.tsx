@@ -290,8 +290,9 @@ export default function ModpacksScreen() {
         <div className="ncd-admin-note ncd-admin-note-quiet" role="status">
           <span>{curseforgeNoBackgroundText}</span>
           <span className="ncd-admin-meta">
-            A CurseForge data gap rather than a failed lookup. Each affected row is labelled below;
-            <strong> Set fallback</strong> replaces the generated cover.
+            A CurseForge data gap rather than a failed lookup. <strong>Provider default backgrounds</strong> in
+            Admin → Extensions → NuCards covers all of them at once; <strong>Set fallback</strong> replaces it for one
+            row.
           </span>
         </div>
       )}

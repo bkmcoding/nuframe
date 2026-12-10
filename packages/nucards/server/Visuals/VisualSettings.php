@@ -61,6 +61,23 @@ final readonly class VisualSettings
         return is_string($value) ? $value : null;
     }
 
+    /**
+     * A provider's default card background. It is the pack tier's last resort:
+     * it renders only when the resolved pack has no usable screenshot, and
+     * never ahead of a manual, per-game or owner banner URL.
+     */
+    public function providerArt(string $provider): ?string
+    {
+        $value = $this->map('providerArt')[$provider] ?? null;
+        if (! is_string($value)) {
+            return null;
+        }
+
+        $value = trim($value);
+
+        return $value === '' ? null : $value;
+    }
+
     public function modpack(string $uuid): ?string
     {
         $value = $this->map('modpack')[$uuid] ?? null;

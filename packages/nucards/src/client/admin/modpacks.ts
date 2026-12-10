@@ -417,8 +417,8 @@ export function curseforgeNoBackgroundMessage(count: number): string | null {
   if (!(total > 0)) return null;
 
   return total === 1
-    ? '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card keeps the generated cover.'
-    : `${total} servers in this view use CurseForge packs that publish no screenshots, so their cards keep the generated cover.`;
+    ? '1 server in this view uses a CurseForge pack that publishes no screenshots, so its card uses the provider default or the generated cover.'
+    : `${total} servers in this view use CurseForge packs that publish no screenshots, so their cards use the provider default or the generated cover.`;
 }
 
 /** Add one source to the enabled list without dropping the others. */
@@ -448,7 +448,7 @@ const CURSEFORGE_STATUS_COPY: Record<
   },
   'no-background': {
     cause: 'CurseForge has no screenshots',
-    withoutArt: 'CurseForge has no screenshots · generated cover in use',
+    withoutArt: 'CurseForge has no screenshots · fallback art in use',
   },
 };
 
