@@ -10,8 +10,8 @@ use Throwable;
 
 /**
  * Third-party lookups are deliberately kept out of the dashboard request.
- * `VisualsController` reads cache entries; this client only runs from the
- * `nucards:visuals:warm` command.
+ * `VisualsController` reads cache entries; this client only runs from explicit
+ * warm work — the `nucards:visuals:warm` command or an admin refresh.
  */
 final class ModrinthClient extends CachedProjectClient
 {

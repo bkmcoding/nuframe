@@ -153,7 +153,7 @@ A server UUID entry wins over an egg-name rule. Keys and values are case-insensi
 
 **Admin → NuCards** has a **Game** column that writes this map: pick a game from the catalogue or type an app id, then choose *This server only* or *Every <egg> server*. *Clear* removes the entry. The map is also a normal settings textarea in **Admin → Extensions → NuCards**, which is the bulk path.
 
-An override also stops the warm command from searching Valve's store for that server: an explicit choice is not second-guessed.
+An override also stops explicit warm work from searching Valve's store for that server: an explicit choice is not second-guessed.
 
 ### `artByEgg` — one image for a whole game
 

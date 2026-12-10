@@ -99,8 +99,9 @@ class ArtworkController extends Controller
      * curse.tools: a dashboard screen must stay responsive during an outage.
      * `ready` means the cached project has a background image, `no-background`
      * means it is cached with an icon but CurseForge publishes no screenshot
-     * (so the card keeps its generated cover), `unavailable` means a recent
-     * warm attempt failed, and `missing` means it has not been warmed.
+     * (so the card uses the provider default or the generated cover),
+     * `unavailable` means a recent warm attempt failed, and `missing` means it
+     * has not been warmed.
      */
     private function curseforgeStatus(
         Server $server,
@@ -126,7 +127,8 @@ class ArtworkController extends Controller
         if ($project !== null) {
             // Icon-only packs are the largest misleading case: half the bundled
             // CurseForge catalogue has no screenshot, so their cards fall back
-            // to the generated cover and look like a failed lookup.
+            // to the provider default or the generated cover and look like a
+            // failed lookup.
             return ($project['galleryUrl'] ?? null) === null ? 'no-background' : 'ready';
         }
 

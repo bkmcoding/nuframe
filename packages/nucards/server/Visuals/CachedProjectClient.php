@@ -10,9 +10,9 @@ use Throwable;
 /**
  * Cache-first project metadata shared by the catalogue clients.
  *
- * The dashboard only reads cache entries. Subclasses perform network work
- * exclusively from the warm command, so a slow or broken third party can never
- * block a page request.
+ * The dashboard only reads cache entries. Subclasses perform network work only
+ * from explicit warm work — the warm command or an admin refresh — so a slow or
+ * broken third party can never block a page request.
  */
 abstract class CachedProjectClient
 {

@@ -9,7 +9,8 @@ use Illuminate\Support\Facades\Http;
 use Throwable;
 
 /**
- * Keyless Steam Store search, used only by `nucards:visuals:warm`.
+ * Keyless Steam Store search, used only by explicit warm work:
+ * `nucards:visuals:warm` or the Admin → NuCards refresh.
  *
  * The bundled catalogue in `GameIdentity` covers the common eggs. This class
  * fills the gap for eggs it cannot identify: it asks Valve's public store

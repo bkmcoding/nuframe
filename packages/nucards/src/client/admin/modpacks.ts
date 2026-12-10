@@ -434,7 +434,7 @@ export function withArtSource(sources: readonly string[], source: ArtSourceName)
 /**
  * One phrase per cache state. `no-background` is not a failure: the project is
  * cached and its icon renders, but CurseForge publishes no screenshot, so the
- * card keeps the generated cover.
+ * card uses the provider default or the generated cover.
  */
 const CURSEFORGE_STATUS_COPY: Record<
   Exclude<CurseForgeStatus, 'ready'>,

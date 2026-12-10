@@ -55,7 +55,7 @@ type ToggleableSource = (typeof ART_SOURCE_CHOICES)[number];
 const SOURCE_COPY: Record<ToggleableSource, { label: string; note: string }> = {
   steam: {
     label: 'Steam',
-    note: 'Steam key art is off, so Steam titles keep the generated cover; eggs outside the catalogue also need the warm command.',
+    note: 'Steam key art is off, so Steam titles keep the generated cover; eggs outside the catalogue also need a warm pass (Refresh art, or the warm command).',
   },
   modrinth: {
     label: 'Modrinth',
