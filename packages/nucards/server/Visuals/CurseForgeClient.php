@@ -83,10 +83,17 @@ final class CurseForgeClient extends CachedProjectClient
      * command or an admin refresh — and accepts one exact title or slug. A
      * near match is rejected instead of guessed.
      *
+     * @param  bool  $force  Re-search a name that is already cached, so a forced
+     *                       run measures the gallery again instead of reusing the
+     *                       24-hour project entry.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmByName(string $name, bool $retryFailure = false, ?float $deadline = null): ?array
-    {
+    public function warmByName(
+        string $name,
+        bool $retryFailure = false,
+        ?float $deadline = null,
+        bool $force = false
+    ): ?array {
         $name = trim($name);
         if (mb_strlen($name) < 3 || mb_strlen($name) > 200) {
             return null;
@@ -94,11 +101,11 @@ final class CurseForgeClient extends CachedProjectClient
 
         $key = 'name:'.self::normalizedName($name);
         $cached = Cache::get($this->projectCacheKey($key));
-        if (is_array($cached)) {
+        if (! $force && is_array($cached)) {
             return $cached;
         }
 
-        if (! $retryFailure && Cache::has($this->failureCacheKey($key))) {
+        if (! $force && ! $retryFailure && Cache::has($this->failureCacheKey($key))) {
             return null;
         }
 

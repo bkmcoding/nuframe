@@ -64,7 +64,10 @@ final class VisualsWarmer
         $target = ModpackCatalog::targetFor($server, $settings, $manifestTarget);
         if ($target !== null) {
             $client = $target['provider'] === 'curseforge' ? $this->curseforge : $this->modrinth;
-            $client->warmProject($target, $retryFailures, $force, $deadline);
+            // The manifest step resolved this target and wrote the project to
+            // the cache; on a forced run it re-resolved it too. Forcing the
+            // main warm again would repeat the same CurseForge request.
+            $client->warmProject($target, $retryFailures, $force && $manifestTarget === null, $deadline);
         }
 
         if (self::expired($deadline)) {

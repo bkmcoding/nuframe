@@ -42,7 +42,8 @@ namespace NuCards\Visuals {
         public function warmByName(
             string $name,
             bool $retryFailure = false,
-            ?float $deadline = null
+            ?float $deadline = null,
+            bool $force = false
         ): ?array {
             $this->nameCalls++;
 

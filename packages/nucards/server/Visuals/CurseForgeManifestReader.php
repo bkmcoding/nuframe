@@ -137,7 +137,7 @@ final class CurseForgeManifestReader
         }
 
         if ($target === null && $manifest !== null && $manifest['name'] !== null) {
-            $project = $client->warmByName($manifest['name'], $retryFailures, $deadline);
+            $project = $client->warmByName($manifest['name'], $retryFailures, $deadline, $force);
             if ($project !== null) {
                 $target = [
                     'provider' => 'curseforge',
