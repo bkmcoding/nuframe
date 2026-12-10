@@ -40,6 +40,24 @@ check(
     'a WebP VP8X chunk reports its canvas size'
 );
 
+// VP8 stores the size in its first frame: three frame-tag bytes, the
+// 9D 01 2A start code, then 14-bit width and height.
+$vp8 = 'RIFF'.pack('V', 30).'WEBP'.'VP8 '.pack('V', 10)
+    ."\x00\x00\x00"."\x9D\x01\x2A".pack('v', 1280).pack('v', 720);
+check(
+    ImageSize::fromBytes($vp8) === ['width' => 1280, 'height' => 720],
+    'a WebP VP8 frame header reports its size'
+);
+
+// VP8L packs both 14-bit sizes into the four bytes after its 0x2F signature.
+$bits = 1279 | (719 << 14);
+$vp8l = 'RIFF'.pack('V', 22).'WEBP'.'VP8L'.pack('V', 5)
+    ."\x2F".pack('V', $bits)."\x00\x00\x00\x00\x00";
+check(
+    ImageSize::fromBytes($vp8l) === ['width' => 1280, 'height' => 720],
+    'a WebP VP8L header reports its size'
+);
+
 check(ImageSize::fromBytes('') === null, 'empty bytes are a miss');
 check(ImageSize::fromBytes('not an image at all') === null, 'unknown formats are a miss');
 check(ImageSize::fromBytes(substr($png, 0, 12)) === null, 'a truncated header is a miss');
