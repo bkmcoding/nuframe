@@ -13,4 +13,3 @@ id = "8442f3fbc439414b85b3d1f1ddd151ac"
 [vars]
 PROBE_URL = "https://comfy-api.bkmcoding.com/health"
 HEARTBEAT_TIMEOUT_SEC = "900"
-RE_ALERT_SEC = "3600"

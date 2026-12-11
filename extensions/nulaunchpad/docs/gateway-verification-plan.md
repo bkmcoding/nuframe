@@ -199,13 +199,13 @@ no process state; the health result is separate.
   `~/Library/Logs/NuLaunchPad/comfy-api-health.log`; the log rotation job keeps
   that log bounded. The live check wrote 0 bytes of alerts and left the state
   directory empty. The checker is `deploy/gateway/comfyui/healthcheck.sh`.
-- The external dead-man heartbeat is installed: the live job holds a
-  `HEALTHCHECK_PING_URL` and the checker sends one ping when the health route
-  and the ComfyUI upstream both answer. A dead Mac, dead tunnel, lost network,
-  rejected key, or unreachable ComfyUI stops it. No alert channel is connected to the monitor yet, so a stopped
-  heartbeat does not send an email or phone message. The Mac/tunnel
-  failure-domain gap stays open until a monitor account is connected; this
-  Mac-local checker cannot alert when the Mac itself is down.
+- The external dead-man heartbeat is live: the checker pings a Healthchecks.io
+  check when the health route and the ComfyUI upstream both answer. A dead Mac,
+  dead tunnel, lost network, rejected key, or unreachable ComfyUI stops the
+  ping, and the hosted check emails the account address. A live test stopped
+  the job and sent a failure signal; the check went down, then the job started
+  again and pinged. The Mac-local checker cannot alert through the Mac itself;
+  the hosted check does that.
 
 ## Security gate
 

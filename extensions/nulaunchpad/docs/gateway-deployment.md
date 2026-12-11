@@ -204,10 +204,10 @@ monitor too. Create a check with an
 external monitor that supports a periodic ping and email or phone alerts, then
 add the ping URL to the health-check LaunchAgent environment. The URL is a
 secret: keep the plist `0600` and keep the URL out of git. The tracked template
-holds no URL, and `install-launchd.sh` keeps the installed value when it reruns.
-No alert channel is connected yet, so the Mac and tunnel failure-domain gap
-stays open. Cloudflare Health Checks notifications require a Professional plan
-or higher, and the service catalog has no hosted monitor.
+holds no URL, and `install-launchd.sh` keeps the installed value when it reruns. The live job points the heartbeat at
+a Healthchecks.io check, which emails the account address when the pings stop.
+The Worker in `deploy/gateway/monitor/` keeps the external probe and the status
+routes, but it sends no messages.
 
 ## Secrets
 
