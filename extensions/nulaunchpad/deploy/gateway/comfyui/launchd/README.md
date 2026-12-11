@@ -34,8 +34,10 @@ and loaded again.
 ## External heartbeat
 
 The health check supports `HEALTHCHECK_PING_URL` for a dead-man monitor. It
-sends the heartbeat only after the public `/health` check succeeds. Add the URL
-to the health-check plist environment and reload the job:
+sends one heartbeat, and only when the public health route and the ComfyUI
+upstream both answer. A dead Mac, a dead tunnel, a lost network, a rejected
+control key, or an unreachable ComfyUI stops the heartbeat. Add the URL to the installed plist environment and reload
+the job:
 
 ```xml
 <key>EnvironmentVariables</key>
@@ -45,8 +47,9 @@ to the health-check plist environment and reload the job:
 </dict>
 ```
 
-Keep the plist `0600` and keep the URL out of git. No URL is configured in the
-live job yet, so the Mac itself is still a single failure domain.
+Keep the plist `0600` and keep the URL out of git. The tracked template holds no
+URL. `install-launchd.sh` reads the installed value and keeps it when it
+rebuilds the plist.
 
 ## Tests
 

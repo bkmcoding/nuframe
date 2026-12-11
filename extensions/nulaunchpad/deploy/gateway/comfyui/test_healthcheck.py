@@ -35,6 +35,10 @@ class MockGateway(BaseHTTPRequestHandler):
             else:
                 self._json(503, {"ok": False})
             return
+        if self.path == "/ping":
+            state["pings"] += 1
+            self._json(200, {"pong": True})
+            return
         if self.headers.get("Authorization") != f"Bearer {CONTROL_TOKEN}":
             self._json(401, {"error": "unauthorized"})
             return
@@ -65,6 +69,7 @@ class HealthcheckTests(unittest.TestCase):
         self.server.state = {
             "health_ok": True,
             "reachable": True,
+            "pings": 0,
             "keys": [
                 {
                     "id": "key_far",
@@ -82,18 +87,21 @@ class HealthcheckTests(unittest.TestCase):
         self.server.server_close()
         self.temp.cleanup()
 
-    def run_check(self, notify="0", osascript=None):
+    def base_url(self):
+        return f"http://127.0.0.1:{self.server.server_port}"
+
+    def run_check(self, notify="0", osascript=None, ping_url=""):
         env = os.environ.copy()
         env.update(
             {
-                "HEALTH_BASE_URL": f"http://127.0.0.1:{self.server.server_port}",
+                "HEALTH_BASE_URL": self.base_url(),
                 "GATEWAY_CONTROL_KEY_FILE": str(self.key_file),
                 "HEALTH_LOG": str(self.log),
                 "HEALTH_STATE_DIR": str(self.state_dir),
                 "HEALTH_NOTIFY": notify,
                 "CF_TOKEN_ENV": str(self.cf_env),
                 "OSASCRIPT": str(osascript or self.osascript),
-                "HEALTHCHECK_PING_URL": "",
+                "HEALTHCHECK_PING_URL": ping_url,
             }
         )
         result = subprocess.run(
@@ -139,6 +147,27 @@ class HealthcheckTests(unittest.TestCase):
         self.run_check()
         self.assertIn("Cloudflare token", self.log_text())
         self.assertTrue((self.state_dir / "cloudflare-token").exists())
+
+    def test_heartbeat_is_sent_when_every_check_passes(self):
+        self.run_check(ping_url=f"{self.base_url()}/ping")
+        self.assertEqual(self.server.state["pings"], 1)
+
+    def test_heartbeat_stops_when_the_upstream_is_down(self):
+        self.server.state["reachable"] = False
+        self.run_check(ping_url=f"{self.base_url()}/ping")
+        self.assertEqual(self.server.state["pings"], 0)
+
+    def test_heartbeat_survives_a_key_expiry_warning(self):
+        self.server.state["keys"][0]["expires_at"] = (
+            datetime.now(timezone.utc) + timedelta(days=2)
+        ).isoformat()
+        self.run_check(ping_url=f"{self.base_url()}/ping")
+        self.assertEqual(self.server.state["pings"], 1)
+
+    def test_heartbeat_stops_when_the_health_route_fails(self):
+        self.server.state["health_ok"] = False
+        self.run_check(ping_url=f"{self.base_url()}/ping")
+        self.assertEqual(self.server.state["pings"], 0)
 
     def test_failed_notification_is_retried(self):
         self.server.state["health_ok"] = False

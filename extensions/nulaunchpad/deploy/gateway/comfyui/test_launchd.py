@@ -29,6 +29,19 @@ class LaunchdTests(unittest.TestCase):
         self.assertIn("rotate-launchd-logs.sh", plist["ProgramArguments"][1])
         self.assertIn("Caddy", (LAUNCHD / "README.md").read_text(encoding="utf-8"))
 
+    def test_installer_keeps_the_heartbeat_url(self):
+        installer = (LAUNCHD / "install-launchd.sh").read_text(encoding="utf-8")
+        self.assertIn("EnvironmentVariables:HEALTHCHECK_PING_URL", installer)
+        self.assertIn("/usr/libexec/PlistBuddy", installer)
+
+    def test_tracked_plists_hold_no_secrets(self):
+        for name in (
+            "com.nulaunchpad.comfyui-healthcheck.plist",
+            "com.nulaunchpad.logrotate.plist",
+        ):
+            text = (LAUNCHD / name).read_text(encoding="utf-8")
+            self.assertNotIn("HEALTHCHECK_PING_URL", text)
+
     def test_installer_and_scripts_are_executable(self):
         for name in ("install-launchd.sh", "rotate-launchd-logs.sh"):
             self.assertTrue(os.access(LAUNCHD / name, os.X_OK), name)

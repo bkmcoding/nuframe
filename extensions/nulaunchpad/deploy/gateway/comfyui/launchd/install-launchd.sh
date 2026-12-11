@@ -15,8 +15,19 @@ install -m 700 "$HERE/../healthcheck.sh" "$SUPPORT/comfyui-gateway/check-health.
 for label in com.nulaunchpad.logrotate com.nulaunchpad.comfyui-healthcheck; do
   source="$HERE/$label.plist"
   target="$AGENTS/$label.plist"
-  sed "s#__HOME__#$HOME#g" "$source" > "$target"
-  chmod 600 "$target"
+  staged="$AGENTS/.$label.plist.new"
+  sed "s#__HOME__#$HOME#g" "$source" > "$staged"
+  # The heartbeat URL is a secret and is never tracked. Keep the installed
+  # value when the plist is rebuilt from the template.
+  if [ "$label" = "com.nulaunchpad.comfyui-healthcheck" ] && [ -f "$target" ]; then
+    keep=$(/usr/libexec/PlistBuddy -c 'Print :EnvironmentVariables:HEALTHCHECK_PING_URL' "$target" 2>/dev/null || true)
+    if [ -n "$keep" ]; then
+      /usr/libexec/PlistBuddy -c 'Add :EnvironmentVariables dict' "$staged" 2>/dev/null || true
+      /usr/libexec/PlistBuddy -c "Add :EnvironmentVariables:HEALTHCHECK_PING_URL string $keep" "$staged"
+    fi
+  fi
+  chmod 600 "$staged"
+  mv "$staged" "$target"
   plutil -lint "$target"
   launchctl bootout "gui/$(id -u)/$label" 2>/dev/null || true
   launchctl bootstrap "gui/$(id -u)" "$target"

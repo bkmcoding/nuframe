@@ -46,61 +46,47 @@ state_path() {
   printf '%s/%s' "$STATE_DIR" "$1"
 }
 
-alert_once() {
-  path=$(state_path "$1")
-  if [ -f "$path" ]; then
-    return 0
-  fi
-  if notify "$2"; then
-    date +%s > "$path"
-    chmod 600 "$path"
-  fi
-}
-
 clear_once() {
   rm -f "$(state_path "$1")"
 }
 
-alert_daily() {
-  path=$(state_path "$1")
+# alert <id> <text> [repeat seconds]. Zero repeats only after clear_once.
+alert() {
+  id=$1
+  text=$2
+  repeat=${3:-0}
+  path=$(state_path "$id")
   now=$(date +%s)
   if [ -f "$path" ]; then
+    if [ "$repeat" -eq 0 ]; then
+      return 0
+    fi
     last=$(cat "$path" 2>/dev/null || true)
     last=${last:-0}
-    if [ $((now - last)) -lt 86400 ]; then
+    if [ $((now - last)) -lt "$repeat" ]; then
       return 0
     fi
   fi
-  if notify "$2"; then
+  if notify "$text"; then
     echo "$now" > "$path"
     chmod 600 "$path"
   fi
 }
 
-health_json_ok() {
-  "$PYTHON" - "$1" <<'PY'
+# json_flag <file> <dotted path>: exits 0 when that value is true.
+json_flag() {
+  "$PYTHON" - "$1" "$2" <<'PY'
 import json
 import sys
-try:
-    with open(sys.argv[1], encoding="utf-8") as stream:
-        body = json.load(stream)
-except Exception:
-    sys.exit(1)
-sys.exit(0 if body.get("ok") is True else 1)
-PY
-}
 
-control_status_ok() {
-  "$PYTHON" - "$1" <<'PY'
-import json
-import sys
 try:
     with open(sys.argv[1], encoding="utf-8") as stream:
-        body = json.load(stream)
+        node = json.load(stream)
 except Exception:
     sys.exit(1)
-server = body.get("server") or {}
-sys.exit(0 if server.get("reachable") is True else 1)
+for part in sys.argv[2].split("."):
+    node = node.get(part) if isinstance(node, dict) else None
+sys.exit(0 if node is True else 1)
 PY
 }
 
@@ -168,20 +154,20 @@ PY
 health_code=$("$CURL" -sS -o "$TMP/health.json" -w '%{http_code}' \
   --max-time 10 "$BASE_URL/health" 2>"$TMP/health.err" || true)
 health_code=${health_code:-000}
-if [ "$health_code" = "200" ] && health_json_ok "$TMP/health.json"; then
+if [ "$health_code" = "200" ] && json_flag "$TMP/health.json" ok; then
   clear_once health
 else
-  alert_once health "Public health check failed (HTTP $health_code)."
+  alert health "Public health check failed (HTTP $health_code)."
   exit 0
 fi
 
 if [ ! -r "$KEY_FILE" ]; then
-  alert_once key-auth "The gateway control key file is missing or unreadable."
+  alert key-auth "The gateway control key file is missing or unreadable."
   exit 0
 fi
 KEY=$(tr -d '\r\n' < "$KEY_FILE")
 if [ -z "$KEY" ]; then
-  alert_once key-auth "The gateway control key file is empty."
+  alert key-auth "The gateway control key file is empty."
   exit 0
 fi
 printf 'header = "Authorization: Bearer %s"\n' "$KEY" > "$TMP/auth"
@@ -191,9 +177,9 @@ keys_code=$("$CURL" --config "$TMP/auth" -sS -o "$TMP/keys.json" -w '%{http_code
 keys_code=${keys_code:-000}
 if [ "$keys_code" != "200" ]; then
   if [ "$keys_code" = "401" ] || [ "$keys_code" = "403" ]; then
-    alert_once key-auth "The gateway control key was rejected. It may be expired."
+    alert key-auth "The gateway control key was rejected. It may be expired."
   else
-    alert_once key-auth "The key expiry check failed (HTTP $keys_code)."
+    alert key-auth "The key expiry check failed (HTTP $keys_code)."
   fi
   exit 0
 fi
@@ -202,26 +188,27 @@ clear_once key-auth
 status_code=$("$CURL" --config "$TMP/auth" -sS -o "$TMP/status.json" -w '%{http_code}' \
   --max-time 10 "$BASE_URL/v1/control/status" 2>"$TMP/status.err" || true)
 status_code=${status_code:-000}
-if [ "$status_code" = "200" ] && control_status_ok "$TMP/status.json"; then
+if [ "$status_code" = "200" ] && json_flag "$TMP/status.json" server.reachable; then
   clear_once upstream
 else
-  alert_once upstream "ComfyUI upstream is not reachable (HTTP $status_code)."
+  alert upstream "ComfyUI upstream is not reachable (HTTP $status_code)."
+  exit 0
 fi
 
 if [ -r "$CF_TOKEN_ENV" ]; then
   if cf_report=$(cf_token_report "$CF_TOKEN_ENV"); then
     log "$cf_report"
-    alert_daily cloudflare-token "The Cloudflare API token expires within $WARN_DAYS days."
+    alert cloudflare-token "The Cloudflare API token expires within $WARN_DAYS days." 86400
   else
     status=$?
     if [ "$status" = "1" ]; then
       clear_once cloudflare-token
     else
-      alert_once cloudflare-token "The Cloudflare token expiry could not be read."
+      alert cloudflare-token "The Cloudflare token expiry could not be read."
     fi
   fi
 else
-  alert_once cloudflare-token "The Cloudflare token expiry file is missing."
+  alert cloudflare-token "The Cloudflare token expiry file is missing."
 fi
 
 if key_report=$(key_expiry_report "$TMP/keys.json"); then
@@ -230,13 +217,13 @@ if key_report=$(key_expiry_report "$TMP/keys.json"); then
       log "$line"
     fi
   done
-  alert_daily keys "A gateway key expires within $WARN_DAYS days. See the health log."
+  alert keys "A gateway key expires within $WARN_DAYS days. See the health log." 86400
 else
   status=$?
   if [ "$status" = "1" ]; then
     clear_once keys
   else
-    alert_once keys "The key expiry list could not be read."
+    alert keys "The key expiry list could not be read."
   fi
 fi
 

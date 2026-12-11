@@ -44,6 +44,22 @@ class LogrotateTests(unittest.TestCase):
         self.assertEqual(log.stat().st_size, 0)
         self.assertTrue((self.log_dir / "logrotate.status").exists())
 
+    def test_copy_and_truncate_keeps_the_inode(self):
+        log = self.log_dir / "comfyui-gateway.log"
+        log.write_bytes(b"x" * (3 * 1024 * 1024))
+        before = log.stat().st_ino
+        self.run_rotation()
+        self.assertEqual(log.stat().st_ino, before)
+        self.assertEqual(log.stat().st_size, 0)
+
+    def test_rotation_runs_without_a_caddy_log(self):
+        log = self.log_dir / "comfyui-gateway.log"
+        log.write_bytes(b"x" * (3 * 1024 * 1024))
+        self.assertFalse(self.caddy.exists())
+        self.run_rotation()
+        self.assertTrue(pathlib.Path(str(log) + ".1.gz").exists())
+        self.assertEqual(log.stat().st_size, 0)
+
     def test_caddy_log_is_rotated_and_private(self):
         self.caddy.write_bytes(b"y" * (3 * 1024 * 1024))
         self.caddy.chmod(0o644)

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Rotate the launchd logs in place. Copy-and-truncate keeps the open launchd
-# file descriptors valid because launchd opens these logs in append mode.
+# Rotate the launchd logs and the Caddy log in place. Copy-and-truncate keeps
+# the open descriptors valid because launchd and Caddy open these files in
+# append mode.
 set -eu
 umask 077
 
@@ -32,7 +33,7 @@ for f in "$LOG_DIR"/*.log "$CADDY_LOG"; do
     cp -p "$f" "$f.1"
     : > "$f"
     /usr/bin/gzip -f "$f.1"
-    chmod 600 "$f" "$f.1.gz" 2>/dev/null || true
+    chmod 600 "$f" "$f.1.gz"
     rotated=$((rotated+1))
   fi
 done

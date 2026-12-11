@@ -196,14 +196,17 @@ is `0600` but is not rotated.
 ### External dead-man heartbeat
 
 The checker supports `HEALTHCHECK_PING_URL`. When it is set, the checker sends
-the heartbeat only after the public `/health` check succeeds. A dead Mac, dead
-tunnel, or lost network stops the heartbeat. Create a check with an external
-monitor that supports a periodic ping and email or phone alerts, then add the
-ping URL to the health-check LaunchAgent environment. The URL is a secret: keep
-the plist `0600` and keep the URL out of git. No URL is configured in the live
-job yet; this is the remaining external failure-domain gap. Cloudflare Health
-Checks notifications require a Professional plan or higher, and no supported
-monitor was found in the service catalog.
+one heartbeat, and only when the public health route and the ComfyUI upstream
+both answer. A dead Mac, a dead tunnel, a lost network, a rejected control key,
+or an unreachable ComfyUI stops it, so a local fault reaches the external
+monitor too. Create a check with an
+external monitor that supports a periodic ping and email or phone alerts, then
+add the ping URL to the health-check LaunchAgent environment. The URL is a
+secret: keep the plist `0600` and keep the URL out of git. The tracked template
+holds no URL, and `install-launchd.sh` keeps the installed value when it reruns.
+No alert channel is connected yet, so the Mac and tunnel failure-domain gap
+stays open. Cloudflare Health Checks notifications require a Professional plan
+or higher, and the service catalog has no hosted monitor.
 
 ## Secrets
 
