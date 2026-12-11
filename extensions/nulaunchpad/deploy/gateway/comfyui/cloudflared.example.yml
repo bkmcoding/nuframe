@@ -1,0 +1,11 @@
+# Example only. Replace the tunnel and credentials-file values from the host's
+# secret store; never commit the real file.
+tunnel: REPLACE_WITH_TUNNEL_ID
+credentials-file: /run/secrets/comfy-api-tunnel.json
+
+# The only ComfyUI ingress. Keep the service on the gateway listener; do not
+# add a raw ComfyUI origin here.
+ingress:
+  - hostname: comfy-api.bkmcoding.com
+    service: http://127.0.0.1:8190
+  - service: http_status:404
