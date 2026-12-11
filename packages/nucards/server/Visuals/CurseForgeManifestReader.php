@@ -103,11 +103,20 @@ final class CurseForgeManifestReader
         Server $server,
         CurseForgeClient $client,
         bool $force = false,
-        bool $retryFailures = false
+        bool $retryFailures = false,
+        ?float $deadline = null
     ): ?array {
         $cached = self::cachedTargetValue($server->uuid);
+        $previous = $cached['target'] ?? null;
         if (! $force && $cached !== null) {
-            return $cached['target'];
+            return $previous;
+        }
+
+        // A deadline that stops the lookup proves nothing about the pack.
+        // Keep the target the last successful resolution cached; replacing
+        // it with null would hide a known pack from the dashboard.
+        if (self::expired($deadline)) {
+            return $previous;
         }
 
         $manifest = $this->read($server, $force);
@@ -122,13 +131,13 @@ final class CurseForgeManifestReader
 
             // Verify the id is a modpack before trusting it. A manifest can be
             // edited by a server owner; a child mod id must not become art.
-            if ($client->warmProject($candidate, $retryFailures) !== null) {
+            if ($client->warmProject($candidate, $retryFailures, $force, $deadline) !== null) {
                 $target = $candidate;
             }
         }
 
         if ($target === null && $manifest !== null && $manifest['name'] !== null) {
-            $project = $client->warmByName($manifest['name'], $retryFailures);
+            $project = $client->warmByName($manifest['name'], $retryFailures, $deadline, $force);
             if ($project !== null) {
                 $target = [
                     'provider' => 'curseforge',
@@ -136,6 +145,10 @@ final class CurseForgeManifestReader
                     'slug' => null,
                 ];
             }
+        }
+
+        if ($target === null && self::expired($deadline)) {
+            return $previous;
         }
 
         Cache::put(
@@ -167,6 +180,11 @@ final class CurseForgeManifestReader
     {
         Cache::forget(self::cacheKey($uuid));
         Cache::forget(self::targetCacheKey($uuid));
+    }
+
+    private static function expired(?float $deadline): bool
+    {
+        return $deadline !== null && microtime(true) >= $deadline;
     }
 
     private function readFile(Server $server, string $path, int $maxBytes): ?string

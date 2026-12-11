@@ -10,9 +10,9 @@ use Throwable;
 /**
  * Cache-first project metadata shared by the catalogue clients.
  *
- * The dashboard only reads cache entries. Subclasses perform network work
- * exclusively from the warm command, so a slow or broken third party can never
- * block a page request.
+ * The dashboard only reads cache entries. Subclasses perform network work only
+ * from explicit warm work — the warm command or an admin refresh — so a slow or
+ * broken third party can never block a page request.
  */
 abstract class CachedProjectClient
 {
@@ -42,22 +42,38 @@ abstract class CachedProjectClient
      *                              waiting out its failure window. An administrator
      *                              pressing Refresh means "try again now"; a fleet
      *                              warm keeps the window so an outage costs one request.
+     * @param  bool  $force  Re-resolve a cached project instead of returning it, so
+     *                       a replaced pack is measured again. A forced warm also
+     *                       ignores the failure window.
+     * @param  float|null  $deadline  Absolute `microtime(true)` value. No new network
+     *                                work starts after it; a cached entry is still
+     *                                returned.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmProject(array $target, bool $retryFailure = false): ?array
-    {
-        $cached = $this->cachedProject($target);
-        if ($cached !== null) {
-            return $cached;
+    public function warmProject(
+        array $target,
+        bool $retryFailure = false,
+        bool $force = false,
+        ?float $deadline = null
+    ): ?array {
+        if (! $force) {
+            $cached = $this->cachedProject($target);
+            if ($cached !== null) {
+                return $cached;
+            }
+        }
+
+        if ($deadline !== null && microtime(true) >= $deadline) {
+            return $this->cachedProject($target);
         }
 
         foreach ($this->keys($target) as $key) {
-            if (! $retryFailure && Cache::has($this->failureCacheKey($key))) {
+            if (! $force && ! $retryFailure && Cache::has($this->failureCacheKey($key))) {
                 continue;
             }
 
             try {
-                $project = $this->resolveProject($key);
+                $project = $this->resolveProject($key, $deadline);
             } catch (Throwable) {
                 $project = null;
             }
@@ -103,9 +119,11 @@ abstract class CachedProjectClient
     /**
      * Resolve one id or slug to normalized metadata, or null.
      *
+     * @param  float|null  $deadline  Absolute `microtime(true)` value; a client may
+     *                               stop optional work, such as gallery probes.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    abstract protected function resolveProject(string $key): ?array;
+    abstract protected function resolveProject(string $key, ?float $deadline = null): ?array;
 
     /** Cache namespace without the trailing separator, e.g. `nucards:modrinth`. */
     abstract protected function cachePrefix(): string;

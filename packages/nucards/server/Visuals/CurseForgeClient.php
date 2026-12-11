@@ -44,7 +44,7 @@ final class CurseForgeClient extends CachedProjectClient
         return 'nucards:curseforge';
     }
 
-    protected function resolveProject(string $key): ?array
+    protected function resolveProject(string $key, ?float $deadline = null): ?array
     {
         $isId = preg_match('/^\d+$/', $key) === 1;
 
@@ -74,7 +74,7 @@ final class CurseForgeClient extends CachedProjectClient
             ? ($payload['data'] ?? null)
             : $this->firstBySlug($payload['data'] ?? null, $key);
 
-        return is_array($project) ? $this->normalizeProject($project) : null;
+        return is_array($project) ? $this->normalizeProject($project, $deadline) : null;
     }
 
     /**
@@ -83,10 +83,17 @@ final class CurseForgeClient extends CachedProjectClient
      * command or an admin refresh — and accepts one exact title or slug. A
      * near match is rejected instead of guessed.
      *
+     * @param  bool  $force  Re-search a name that is already cached, so a forced
+     *                       run measures the gallery again instead of reusing the
+     *                       24-hour project entry.
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    public function warmByName(string $name, bool $retryFailure = false): ?array
-    {
+    public function warmByName(
+        string $name,
+        bool $retryFailure = false,
+        ?float $deadline = null,
+        bool $force = false
+    ): ?array {
         $name = trim($name);
         if (mb_strlen($name) < 3 || mb_strlen($name) > 200) {
             return null;
@@ -94,11 +101,15 @@ final class CurseForgeClient extends CachedProjectClient
 
         $key = 'name:'.self::normalizedName($name);
         $cached = Cache::get($this->projectCacheKey($key));
-        if (is_array($cached)) {
+        if (! $force && is_array($cached)) {
             return $cached;
         }
 
-        if (! $retryFailure && Cache::has($this->failureCacheKey($key))) {
+        if (! $force && ! $retryFailure && Cache::has($this->failureCacheKey($key))) {
+            return null;
+        }
+
+        if ($deadline !== null && microtime(true) >= $deadline) {
             return null;
         }
 
@@ -122,7 +133,7 @@ final class CurseForgeClient extends CachedProjectClient
         $payload = $response !== null && $response->successful() ? $response->json() : null;
         $rows = is_array($payload) ? ($payload['data'] ?? null) : null;
         $project = is_array($rows) ? $this->matchByName($name, $rows) : null;
-        $normalized = $project !== null ? $this->normalizeProject($project) : null;
+        $normalized = $project !== null ? $this->normalizeProject($project, $deadline) : null;
 
         if ($normalized === null) {
             Cache::put($this->failureCacheKey($key), true, now()->addMinutes(self::FAILURE_TTL_MINUTES));
@@ -213,7 +224,7 @@ final class CurseForgeClient extends CachedProjectClient
      * @param  array<string, mixed>  $project
      * @return array{projectId: string, iconUrl: string|null, galleryUrl: string|null, title: string, revision: string}|null
      */
-    private function normalizeProject(array $project): ?array
+    private function normalizeProject(array $project, ?float $deadline = null): ?array
     {
         if ((int) ($project['classId'] ?? 0) !== self::MODPACK_CLASS_ID) {
             return null;
@@ -230,7 +241,7 @@ final class CurseForgeClient extends CachedProjectClient
         $logo = is_array($project['logo'] ?? null) ? $project['logo'] : [];
         $icon = VisualUrl::curseforgeAsset($logo['thumbnailUrl'] ?? null)
             ?? VisualUrl::curseforgeAsset($logo['url'] ?? null);
-        $gallery = $this->gallery($project['screenshots'] ?? null);
+        $gallery = $this->gallery($project['screenshots'] ?? null, $deadline);
         $title = $project['name'] ?? '';
 
         if ($icon === null && $gallery === null) {
@@ -278,7 +289,7 @@ final class CurseForgeClient extends CachedProjectClient
      * wins. Dimensions a payload does report are used as-is. The result is
      * deterministic: area, then width, then height, then the API's own order.
      */
-    private function gallery(mixed $screenshots): ?string
+    private function gallery(mixed $screenshots, ?float $deadline = null): ?string
     {
         $candidates = $this->galleryCandidates($screenshots);
         if ($candidates === []) {
@@ -291,6 +302,11 @@ final class CurseForgeClient extends CachedProjectClient
                 continue;
             }
             if ($probes >= self::MAX_GALLERY_PROBES) {
+                break;
+            }
+            // The project lookup already spent part of the budget; do not
+            // start another probe past its end.
+            if ($deadline !== null && microtime(true) >= $deadline) {
                 break;
             }
             $probes++;

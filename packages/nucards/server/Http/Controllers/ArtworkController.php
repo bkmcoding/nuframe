@@ -32,10 +32,12 @@ class ArtworkController extends Controller
     private const MAX_SERVERS = 50;
 
     /**
-     * Seconds of third-party work one view refresh may spend. A view holds up
-     * to 50 servers, and an unresponsive third party must not hold a PHP
-     * worker (or the administrator's tab) for a minute: the response says how
-     * many rows are still queued for the next click.
+     * Seconds within which one view refresh may start new third-party work. A
+     * lookup already in flight finishes, so the pass can overrun this by one
+     * call; it never starts another row, project lookup or gallery probe after
+     * it. A view holds up to 50 servers, and an unresponsive third party must
+     * not hold a PHP worker (or the administrator's tab) for a minute: the
+     * response says how many rows are still queued for the next click.
      */
     private const REFRESH_BUDGET_SECONDS = 20;
 
@@ -97,8 +99,9 @@ class ArtworkController extends Controller
      * curse.tools: a dashboard screen must stay responsive during an outage.
      * `ready` means the cached project has a background image, `no-background`
      * means it is cached with an icon but CurseForge publishes no screenshot
-     * (so the card keeps its generated cover), `unavailable` means a recent
-     * warm attempt failed, and `missing` means it has not been warmed.
+     * (so the card uses the provider default or the generated cover),
+     * `unavailable` means a recent warm attempt failed, and `missing` means it
+     * has not been warmed.
      */
     private function curseforgeStatus(
         Server $server,
@@ -124,7 +127,8 @@ class ArtworkController extends Controller
         if ($project !== null) {
             // Icon-only packs are the largest misleading case: half the bundled
             // CurseForge catalogue has no screenshot, so their cards fall back
-            // to the generated cover and look like a failed lookup.
+            // to the provider default or the generated cover and look like a
+            // failed lookup.
             return ($project['galleryUrl'] ?? null) === null ? 'no-background' : 'ready';
         }
 
@@ -185,7 +189,7 @@ class ArtworkController extends Controller
                 continue;
             }
 
-            $warmer->warmArtwork($server, $visuals, retryFailures: true);
+            $warmer->warmArtwork($server, $visuals, retryFailures: true, deadline: $deadline);
             $rows[] = $this->refreshedRow($server, $visuals, $curseforge);
         }
 

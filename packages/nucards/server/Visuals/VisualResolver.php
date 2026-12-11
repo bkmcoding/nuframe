@@ -56,9 +56,9 @@ final class VisualResolver
         }
 
         // Steam art is only ever a cached lookup: catalogue ids are local, and a
-        // discovered id was resolved by the warm command, never here.
+        // discovered id was resolved by explicit warm work, never here.
         // An explicit app id wins; otherwise a catalogue id, and only for an
-        // unidentified egg the id discovered by the warm command.
+        // unidentified egg the id discovered by explicit warm work.
         $steamAppId = $override?->steamAppId;
         if ($settings->hasArtSource('steam')) {
             if ($steamAppId === null && $identity['gameKey'] === null) {

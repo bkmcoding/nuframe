@@ -53,7 +53,7 @@ When either catalogue is on, rows with no explicit pack mapping say **No pack li
 
 The page also reports the cached CurseForge state for every server that resolves to a CurseForge pack. **CurseForge lookup failed** means a recent warm attempt could not reach `curse.tools`; **CurseForge art not cached** means the pack has not been warmed yet. Cached CurseForge artwork and the manual `art` background continue to render, and affected rows offer **Set fallback** through the same background-URL dialog. This status is read from the extension cache, so loading the page never makes a third-party request; the explicit **Refresh** actions below are the only exception.
 
-When a row is waiting on artwork, **Refresh art** on that row runs the same warm work as `nucards:visuals:warm` — the same target resolution and the same caches — and then reports the cache state again; **Refresh N unresolved** in the header does it for every such row in the current view. That is the in-page answer to “I just linked this pack”, with no shell needed. Two states are deliberately left out: **CurseForge has no screenshots** cannot change, because the pack author uploaded none, and `ready` already has artwork. A refresh also retries a lookup that failed inside its 12-minute failure window, which is usually exactly why someone is clicking it. Refreshes are capped at 12 requests a minute, and a view refresh stops after 20 seconds and says how many rows are still queued, so one pass cannot hold a PHP worker or the tab through a whole fleet. The cached manifest target lives for 15 minutes and plugin icons stay command-only, so a pack you just replaced still wants `nucards:visuals:warm --force`.
+When a row is waiting on artwork, **Refresh art** on that row runs the same warm work as `nucards:visuals:warm` — the same target resolution and the same caches — and then reports the cache state again; **Refresh N unresolved** in the header does it for every such row in the current view. That is the in-page answer to “I just linked this pack”, with no shell needed. Two states are deliberately left out: **CurseForge has no screenshots** cannot change, because the pack author uploaded none, and `ready` already has artwork. A refresh also retries a lookup that failed inside its 12-minute failure window, which is usually exactly why someone is clicking it. Refreshes are capped at 12 requests a minute, and a view refresh starts no new lookup after 20 seconds; a lookup already in flight finishes. It says how many rows are still queued, so one pass cannot hold a PHP worker or the tab through a whole fleet. The cached manifest target lives for 15 minutes and plugin icons stay command-only, so a pack you just replaced still wants `nucards:visuals:warm --force`.
 
 Only root administrators can open admin screens, so the page is safe to leave enabled on a shared panel.
 
@@ -153,7 +153,7 @@ A server UUID entry wins over an egg-name rule. Keys and values are case-insensi
 
 **Admin → NuCards** has a **Game** column that writes this map: pick a game from the catalogue or type an app id, then choose *This server only* or *Every <egg> server*. *Clear* removes the entry. The map is also a normal settings textarea in **Admin → Extensions → NuCards**, which is the bulk path.
 
-An override also stops the warm command from searching Valve's store for that server: an explicit choice is not second-guessed.
+An override also stops explicit warm work from searching Valve's store for that server: an explicit choice is not second-guessed.
 
 ### `artByEgg` — one image for a whole game
 
@@ -457,9 +457,9 @@ For each selected server the command:
    eight verified plugin icons.
 
 Run it after changing a pack mapping, installing or updating plugins, or writing
-a plugin manifest. It never scans JARs. `--force` bypasses the manifest cache
-and refreshes the server's plugin-icon cache immediately; Modrinth project
-metadata may still be reused from its 24-hour cache. A missing or invalid
+a plugin manifest. It never scans JARs. `--force` bypasses the manifest cache,
+re-resolves the server's pack metadata and refreshes the plugin-icon cache
+immediately, so a replaced pack is measured again. A missing or invalid
 manifest clears that server's cached plugin icons. Per-server failures are
 reported and the command continues with the next server.
 
