@@ -29,6 +29,15 @@ class LaunchdTests(unittest.TestCase):
         self.assertIn("rotate-launchd-logs.sh", plist["ProgramArguments"][1])
         self.assertIn("Caddy", (LAUNCHD / "README.md").read_text(encoding="utf-8"))
 
+    def test_backup_agent(self):
+        plist = self.load("com.nulaunchpad.gateway-backup.plist")
+        self.assertEqual(plist["Label"], "com.nulaunchpad.gateway-backup")
+        self.assertEqual(plist["StartCalendarInterval"]["Weekday"], 0)
+        self.assertIn("backup-gateway.sh", plist["ProgramArguments"][1])
+        installer = (LAUNCHD / "install-launchd.sh").read_text(encoding="utf-8")
+        self.assertIn("backup-gateway.sh", installer)
+        self.assertIn("com.nulaunchpad.gateway-backup", installer)
+
     def test_installer_keeps_the_heartbeat_url(self):
         installer = (LAUNCHD / "install-launchd.sh").read_text(encoding="utf-8")
         self.assertIn("EnvironmentVariables:HEALTHCHECK_PING_URL", installer)

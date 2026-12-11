@@ -138,10 +138,11 @@ rate, concurrency, and budget limits are active.
 
 1. Stop routing new clients to the gateway hostname.
 2. Keep the Panel control path working only if it still uses a private origin.
-3. Restore the previous gateway build and key registry backup. The current
-   backup is at `~/Library/Application Support/NuLaunchpad/comfyui-gateway/backups/20261211-150508`;
-   it now includes the health-check and rotation scripts and their two plists.
-   Its `RESTORE.md` has the restore steps.
+3. Restore the previous gateway build and key registry backup. The newest
+   backup is the last directory under
+   `~/Library/Application Support/NuLaunchpad/comfyui-gateway/backups/`; the
+   weekly job keeps four. It holds the binary, secrets, database, tunnel files,
+   plists, and both scripts. Its `RESTORE.md` has the restore steps.
 4. If the gateway cannot be trusted, remove the public DNS record and tunnel
    ingress. ComfyUI stays loopback-only; do not fall back to a public 8188.
 5. Revoke keys created during the failed deployment. Confirm the audit trail.

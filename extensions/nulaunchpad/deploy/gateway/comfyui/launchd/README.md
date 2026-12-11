@@ -7,8 +7,10 @@ jobs.
 | --- | --- |
 | `com.nulaunchpad.comfyui-healthcheck.plist` | Runs the health check every 5 minutes and at login. |
 | `com.nulaunchpad.logrotate.plist` | Runs the in-place log rotation every 15 minutes and at login. |
+| `com.nulaunchpad.gateway-backup.plist` | Runs the gateway backup on Sunday at 03:15. |
 | `rotate-launchd-logs.sh` | Rotates `~/Library/Logs/NuLaunchPad/*.log` and the Caddy log. |
-| `install-launchd.sh` | Installs both scripts and both plists for the current user. |
+| `backup-gateway.sh` | Builds a rollback backup and keeps the newest four. |
+| `install-launchd.sh` | Installs the scripts and all three plists for the current user. |
 
 Run the installer from this directory:
 
@@ -50,6 +52,19 @@ the job:
 Keep the plist `0600` and keep the URL out of git. The tracked template holds no
 URL. `install-launchd.sh` reads the installed value and keeps it when it
 rebuilds the plist.
+
+## Backups
+
+`backup-gateway.sh` writes
+`~/Library/Application Support/NuLaunchpad/comfyui-gateway/backups/<UTC time>/`
+with the binary, the secrets, the database, the tunnel files, the plists, and
+both scripts. `sqlite3 .backup` copies the database, so a live write cannot
+teart it. Each backup is `0700` with `0600` files. The weekly job keeps the
+newest four. Run it by hand after a deploy:
+
+```sh
+~/Library/Application\\ Support/NuLaunchpad/comfyui-gateway/backup-gateway.sh
+```
 
 ## Tests
 

@@ -11,8 +11,9 @@ chmod 700 "$SUPPORT/scripts" "$SUPPORT/comfyui-gateway"
 
 install -m 700 "$HERE/rotate-launchd-logs.sh" "$SUPPORT/scripts/rotate-launchd-logs.sh"
 install -m 700 "$HERE/../healthcheck.sh" "$SUPPORT/comfyui-gateway/check-health.sh"
+install -m 700 "$HERE/../backup-gateway.sh" "$SUPPORT/comfyui-gateway/backup-gateway.sh"
 
-for label in com.nulaunchpad.logrotate com.nulaunchpad.comfyui-healthcheck; do
+for label in com.nulaunchpad.logrotate com.nulaunchpad.comfyui-healthcheck com.nulaunchpad.gateway-backup; do
   source="$HERE/$label.plist"
   target="$AGENTS/$label.plist"
   staged="$AGENTS/.$label.plist.new"
