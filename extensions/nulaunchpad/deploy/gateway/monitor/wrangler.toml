@@ -1,0 +1,15 @@
+name = "comfy-gateway-monitor"
+main = "src/monitor.js"
+compatibility_date = "2026-12-01"
+
+# Five-minute probe. The free plan allows cron triggers.
+[triggers]
+crons = ["*/5 * * * *"]
+
+[[kv_namespaces]]
+binding = "MONITOR"
+id = "8442f3fbc439414b85b3d1f1ddd151ac"
+
+[vars]
+PROBE_URL = "https://comfy-api.bkmcoding.com/health"
+HEARTBEAT_TIMEOUT_SEC = "900"

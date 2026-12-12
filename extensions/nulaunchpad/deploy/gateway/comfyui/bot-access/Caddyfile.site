@@ -1,0 +1,87 @@
+# Bot-only ComfyUI route for /bkmagine. Append this site to the Caddyfile that
+# runs on 127.0.0.1:18082. install.sh does that.
+#
+# Cloudflare Access gates the hostname. This site is the second gate:
+#   - A method and path allowlist. Only the calls in tibblesbotbig/src/comfy.js
+#     reach ComfyUI; every other route or method returns 404.
+#   - Per-client rate limits. A leaked service token cannot queue a flood of
+#     jobs. The key is CF-Connecting-IP because the tunnel connects from
+#     loopback; the raw remote address would put every client in one bucket.
+#
+# Keep the lists in step with tibblesbotbig/src/comfy.js.
+:18082 {
+	bind 127.0.0.1
+
+	# Read routes. /history is polled once a second per draw, and /free samples
+	# /system_stats about 40 times in 12 seconds. 240/minute leaves room for a
+	# few concurrent draws.
+	@bot_read {
+		method GET
+		path /queue /system_stats /object_info/* /history/* /view
+	}
+	handle @bot_read {
+		rate_limit {
+			zone bot_read {
+				key {http.request.header.CF-Connecting-IP}
+				events 240
+				window 1m
+				ipv6_prefix 64
+			}
+		}
+		reverse_proxy 127.0.0.1:8188
+	}
+
+	# One /bkmagine draw queues one job. Four per minute is above normal use and
+	# caps a leaked token.
+	@bot_prompt {
+		method POST
+		path /prompt
+	}
+	handle @bot_prompt {
+		rate_limit {
+			zone bot_prompt {
+				key {http.request.header.CF-Connecting-IP}
+				events 4
+				window 1m
+				ipv6_prefix 64
+			}
+		}
+		reverse_proxy 127.0.0.1:8188
+	}
+
+	# A draw uploads up to six reference images.
+	@bot_upload {
+		method POST
+		path /upload/image
+	}
+	handle @bot_upload {
+		rate_limit {
+			zone bot_upload {
+				key {http.request.header.CF-Connecting-IP}
+				events 30
+				window 1m
+				ipv6_prefix 64
+			}
+		}
+		reverse_proxy 127.0.0.1:8188
+	}
+
+	# /free unloads every model; keep it rare.
+	@bot_free {
+		method POST
+		path /free
+	}
+	handle @bot_free {
+		rate_limit {
+			zone bot_free {
+				key {http.request.header.CF-Connecting-IP}
+				events 4
+				window 1m
+				ipv6_prefix 64
+			}
+		}
+		reverse_proxy 127.0.0.1:8188
+	}
+
+	respond 404
+}

@@ -1,0 +1,14 @@
+# Example only. Replace the tunnel and credentials-file values from the host's
+# secret store; never commit the real file.
+tunnel: REPLACE_WITH_TUNNEL_ID
+credentials-file: /run/secrets/comfy-api-tunnel.json
+
+# The gateway is the only general client ingress. The bot host is a separate,
+# Access-gated exception for /bkmagine: it points at Caddy on 18082, never at
+# ComfyUI's port. Caddy allows only the routes the bot calls.
+ingress:
+  - hostname: comfy-api.bkmcoding.com
+    service: http://127.0.0.1:8190
+  - hostname: comfy-bot.bkmcoding.com
+    service: http://127.0.0.1:18082
+  - service: http_status:404
