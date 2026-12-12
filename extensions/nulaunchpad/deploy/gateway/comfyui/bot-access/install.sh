@@ -28,22 +28,34 @@ stamp() { date +%Y%m%d-%H%M%S; }
 [ -x "$CADDY_BIN" ] || die "Caddy binary not found: $CADDY_BIN"
 [ -r "$TUNNEL_CONFIG" ] || die "tunnel config not found: $TUNNEL_CONFIG"
 
-if grep -Eq '^[[:space:]]*:18082[[:space:]]*\{' "$CADDYFILE"; then
-  echo "Caddy: $HOST site already present"
-else
-  cp -p "$CADDYFILE" "$CADDYFILE.bak-$(stamp)"
-  {
-    printf '\n'
-    cat "$HERE/Caddyfile.site"
-  } >> "$CADDYFILE"
-  echo "Caddy: added $HOST site"
-fi
+grep -Eq '^[[:space:]]*order rate_limit' "$CADDYFILE" ||
+  die "Caddyfile does not order rate_limit; use the gateway Caddyfile or add: order rate_limit before basic_auth"
+
+trap 'rm -f "$CADDYFILE.new.$$"' EXIT
 
 if [ -r "$CADDY_ENV" ]; then
   set -a
   # shellcheck disable=SC1090
   . "$CADDY_ENV"
   set +a
+fi
+
+if grep -Eq '^[[:space:]]*:18082[[:space:]]*\{' "$CADDYFILE"; then
+  echo "Caddy: $HOST site already present"
+else
+  candidate="$CADDYFILE.new.$$"
+  cp "$CADDYFILE" "$candidate"
+  {
+    printf '\n'
+    cat "$HERE/Caddyfile.site"
+  } >> "$candidate"
+  if ! "$CADDY_BIN" validate --config "$candidate" --adapter caddyfile >/dev/null; then
+    die "Caddyfile candidate did not validate; nothing changed"
+  fi
+  cp -p "$CADDYFILE" "$CADDYFILE.bak-$(stamp)"
+  cp "$candidate" "$CADDYFILE"
+  rm -f "$candidate"
+  echo "Caddy: added $HOST site"
 fi
 
 "$CADDY_BIN" validate --config "$CADDYFILE" --adapter caddyfile >/dev/null

@@ -13,16 +13,28 @@ class GatewayContractTest(unittest.TestCase):
         self.assertIn("service: http://127.0.0.1:18082", config)
         self.assertNotIn("8188", config)
 
-    def test_bot_allowlist_is_narrow(self):
+    def test_bot_allowlist_and_rate_limits_are_narrow(self):
         caddy = (ROOT / "bot-access" / "Caddyfile.site").read_text(encoding="utf-8")
         self.assertIn("bind 127.0.0.1", caddy)
         self.assertIn("respond 404", caddy)
-        matcher = next(
-            line for line in caddy.splitlines() if line.strip().startswith("@bot path")
-        )
-        self.assertIn("/object_info/*", matcher)
-        self.assertNotIn("/manager", matcher)
-        self.assertNotIn("/ws", matcher)
+        for text in [
+            "@bot_read",
+            "@bot_prompt",
+            "@bot_upload",
+            "@bot_free",
+            "method GET",
+            "method POST",
+            "rate_limit",
+            "zone bot_prompt",
+            "events 4",
+        ]:
+            self.assertIn(text, caddy)
+        self.assertNotIn("@bot path", caddy)
+        self.assertNotIn("method DELETE", caddy)
+        for line in caddy.splitlines():
+            if line.strip().startswith("path "):
+                self.assertNotIn("/manager", line)
+                self.assertNotIn("/ws", line)
 
     def test_bot_access_docs_cover_the_raw_surface_and_rotation(self):
         readme = (ROOT / "bot-access" / "README.md").read_text(encoding="utf-8")
@@ -30,6 +42,8 @@ class GatewayContractTest(unittest.TestCase):
         self.assertIn("rotate", readme)
         self.assertIn("revoke", readme)
         self.assertIn("comfy-bot.bkmcoding.com", readme)
+        self.assertIn("429", readme)
+        self.assertIn("CF-Connecting-IP", readme)
 
     def test_readme_keeps_comfyui_private(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

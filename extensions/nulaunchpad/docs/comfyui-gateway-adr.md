@@ -86,7 +86,8 @@ client access. The gateway's public routes are:
 The tracked tunnel example has two ingresses: `comfy-api.bkmcoding.com` to
 `http://127.0.0.1:8190`, and `comfy-bot.bkmcoding.com` to Caddy on
 `http://127.0.0.1:18082`. The bot host is a deliberate exception for
-`/bkmagine`; Access and the Caddy allowlist gate it. Neither ingress targets
+`/bkmagine`; Access, the Caddy method/path allowlist, and the Caddy per-client
+rate limits gate it. Neither ingress targets
 `8188`, and no tracked relay config names a raw ComfyUI target.
 No public port 8188 is open. The gateway caps prompt JSON at 4 MiB and other
 requests at 8 MiB. It applies per-key concurrency, rate, and budget limits. It

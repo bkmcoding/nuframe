@@ -165,14 +165,19 @@ nulaunchpad-comfyui tunnel
   ingress points at Caddy on 18082, never at 8188.
 - Access app: `NuLaunchpad ComfyUI bot`, with a `non_identity` policy for one
   service token. No other identity or token enters.
-- Caddy: binds `127.0.0.1` and allows `/queue`, `/system_stats`,
-  `/object_info/*`, `/upload/image`, `/prompt`, `/history/*`, `/view`, and
-  `/free`. All other routes return `404`, including `/manager` and `/ws`.
+- Caddy: binds `127.0.0.1` and allows `GET /queue`, `/system_stats`,
+  `/object_info/*`, `/history/*`, `/view`, and `POST /upload/image`, `/prompt`,
+  `/free`. All other routes and methods return `404`, including `/manager` and
+  `/ws`.
+- Caddy rate limits, keyed on `CF-Connecting-IP`: reads 240/min, `/prompt`
+  4/min, `/upload/image` 30/min, `/free` 4/min. The `/prompt` limit caps how
+  fast a leaked token can queue jobs. A limit returns `429`; the windows are in
+  memory and reset on reload.
 - The bot sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` on every
   request.
 
-This path exposes raw ComfyUI to the bot. The service token is the gate, and the
-allowlist limits the surface. Do not remove Access, add an identity policy, or
+This path exposes raw ComfyUI to the bot. Access, the method/path allowlist, and
+the rate limits are the gates. Do not remove Access, add an identity policy, or
 point the tunnel at 8188.
 
 Install or rebuild:
@@ -228,8 +233,10 @@ route, add it to `bot-access/Caddyfile.site` and reload Caddy.
   `comfy.bkmcoding.com`, `comfyui.bkmcoding.com`, and
   `image.bkmcoding.com` do not.
 - `comfy-bot.bkmcoding.com` returns `403` without an Access token. With the bot
-  token, `/system_stats`, `/queue`, and `/object_info/*` return `200`;
-  `/manager` and `/ws` return `404`.
+  token, `GET /system_stats`, `/queue`, and `/object_info/*` return `200`;
+  `/manager`, `/ws`, and `DELETE /history/x` return `404`.
+- A burst over a bot rate limit returns `429` for that client address; another
+  address still gets `200`.
 - Every route except `GET /health` needs a key; `GET /health` returns `200`.
 - A raw `/prompt`, `/upload`, `/history`, `/view`, or `/free` route gets `404`.
 - `/manager` gets `404`.

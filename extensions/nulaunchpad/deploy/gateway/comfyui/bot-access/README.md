@@ -20,16 +20,44 @@ comfy-bot.bkmcoding.com  (same nulaunchpad-comfyui tunnel)
 
 ## Security
 
-This path exposes raw ComfyUI to the bot. Two controls gate it:
+This path exposes raw ComfyUI to the bot. Three controls gate it:
 
 1. Cloudflare Access, with a `non_identity` policy for one service token. No
    other identity or token can enter.
-2. The Caddy allowlist. Only the routes in `Caddyfile.site` reach ComfyUI.
-   `/manager`, `/ws`, `/settings`, and every other route return `404`.
+2. The Caddy method and path allowlist. Only the calls in `Caddyfile.site`
+   reach ComfyUI. `/manager`, `/ws`, `/settings`, a wrong method, and every
+   other route return `404`.
+3. The Caddy rate limits. A leaked token can queue at most 4 jobs a minute
+   from one client address.
 
 The service token is the only client key. Keep it in the bot's untracked
 `.env`, never in git. Do not remove Access, add an identity policy, or point
 the tunnel at `127.0.0.1:8188`. Caddy binds loopback only.
+
+## Limits
+
+The site keys each limit on `CF-Connecting-IP`. The tunnel connects from
+loopback, so Caddy's raw remote address would be `127.0.0.1` for every client.
+Cloudflare sets and overwrites this header at the edge.
+
+| Route | Method | Limit | Why |
+| --- | --- | --- | --- |
+| `/queue` | `GET` | 240/min | Status and queue checks. |
+| `/system_stats` | `GET` | 240/min | Status, memory, and the unload sampler. |
+| `/object_info/*` | `GET` | 240/min | Checkpoint lookup. |
+| `/history/*` | `GET` | 240/min | Polled once a second per draw. |
+| `/view` | `GET` | 240/min | Download the finished image. |
+| `/prompt` | `POST` | 4/min | One job per draw; this caps the queue. |
+| `/upload/image` | `POST` | 30/min | A draw uploads up to six references. |
+| `/free` | `POST` | 4/min | Unloads every model. |
+
+Everything else returns `404`. Caddy returns `429` with `Retry-After` when a
+limit is reached. The windows are in memory, so a reload or restart clears
+them; this is abuse protection, not a durable quota.
+
+The read limit covers one draw's once-a-second `/history` polling and the
+`/free` memory sample. Raise it if you run many draws at the same time. Lower
+`/prompt` if one job a minute is enough for your server.
 
 ## Files
 
@@ -62,6 +90,10 @@ The installer expects the gateway Caddy, its binary, and the tunnel config:
 Override a path with `CADDYFILE`, `CADDY_BIN`, `CADDY_ENV`, `TUNNEL_CONFIG`, or
 `TUNNEL_LABEL`. The installer backs up each file before it changes it and does
 nothing when the site and ingress are already present.
+
+The target Caddyfile must load the `rate_limit` plugin and order it with
+`order rate_limit before basic_auth`; the gateway Caddyfile does. The installer
+validates the new config before it replaces the live file.
 
 The tunnel DNS record is separate. If `dig +short comfy-bot.bkmcoding.com` is
 empty, run:
@@ -121,7 +153,25 @@ curl -s -o /dev/null -w '%{http_code}\n' \
   -H "CF-Access-Client-Id: $COMFYUI_CF_ACCESS_CLIENT_ID" \
   -H "CF-Access-Client-Secret: $COMFYUI_CF_ACCESS_CLIENT_SECRET" \
   "https://$HOST/manager"
+
+# 404: a method outside the allowlist.
+curl -s -o /dev/null -w '%{http_code}\n' -X DELETE \
+  -H "CF-Access-Client-Id: $COMFYUI_CF_ACCESS_CLIENT_ID" \
+  -H "CF-Access-Client-Secret: $COMFYUI_CF_ACCESS_CLIENT_SECRET" \
+  "https://$HOST/history/example"
 ```
+
+A burst over a limit returns `429`. Test that on the local listener with a test
+address, so you do not use the bot's bucket:
+
+```sh
+seq 1 260 | xargs -P 20 -I{} curl -s -o /dev/null -w '%{http_code}\n' \
+  -H 'CF-Connecting-IP: 203.0.113.9' http://127.0.0.1:18082/queue |
+  sort | uniq -c
+```
+
+Expect some `200` responses and then `429` responses. A different
+`CF-Connecting-IP` still gets `200`.
 
 Then run `/bkmagine` in Discord with an image and check the bot log.
 
