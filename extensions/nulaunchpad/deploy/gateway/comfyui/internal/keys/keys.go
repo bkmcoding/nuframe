@@ -26,7 +26,6 @@ var allowedScopes = map[string]bool{
 	"control":     true,
 	"keys:manage": true,
 	"generate":    true,
-	"read":        true,
 }
 
 type Key struct {

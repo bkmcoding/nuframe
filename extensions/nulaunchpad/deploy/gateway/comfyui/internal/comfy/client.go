@@ -176,21 +176,6 @@ func (c *Client) do(ctx context.Context, method, path string, body []byte) (Resp
 	return Response{Status: response.StatusCode, Body: read, ContentType: response.Header.Get("Content-Type")}, nil
 }
 
-func (c *Client) JSON(ctx context.Context, path string, target any) error {
-	response, err := c.Get(ctx, path)
-	if err != nil {
-		return err
-	}
-	if response.Status < 200 || response.Status >= 300 {
-		return fmt.Errorf("ComfyUI HTTP %d", response.Status)
-	}
-	if err := json.Unmarshal(response.Body, target); err != nil {
-		return fmt.Errorf("invalid ComfyUI JSON: %w", err)
-	}
-
-	return nil
-}
-
 func classify(ip net.IP) (blocked, private bool) {
 	if ip == nil {
 		return true, false

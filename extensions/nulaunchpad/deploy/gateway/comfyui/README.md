@@ -58,7 +58,6 @@ All routes require a bearer token unless noted.
 | `GET` | `/v1/jobs/{id}` | `generate`, owner only |
 | `GET` | `/v1/jobs/{id}/output` | `generate`, owner only |
 | `DELETE` | `/v1/jobs/{id}` | `generate`, owner only |
-| `POST` | `/v1/uploads` | `generate` |
 | `POST` | `/v1/keys` | `keys:manage` |
 | `GET` | `/v1/keys` | `keys:manage` |
 | `DELETE` | `/v1/keys/{id}` | `keys:manage` |
@@ -93,7 +92,6 @@ gets `404`.
 
 ## Limits
 
-- Upload: 32 MiB (`POST /v1/uploads`).
 - Prompt JSON: 4 MiB (`POST /v1/jobs`).
 - Other requests: 8 MiB.
 - Per-key request rate and active concurrency.
@@ -139,7 +137,8 @@ Create the Panel control key and a first client key:
 
 The CLI prints the key ID and the bearer token once. Store only the token in the
 Panel's ComfyUI service form; the gateway stores only its hash. The Panel Access
-tab can create and revoke client keys through the control key.
+tab can create and revoke client keys through the control key. The HTTP key
+route creates `generate` keys only; use the CLI for control keys.
 
 `gateway key list` shows metadata and `gateway key revoke <id>` revokes a key.
 Expired and revoked keys return `401`.
@@ -150,7 +149,7 @@ The Go test suite starts its own fake ComfyUI and covers:
 
 - missing, malformed, expired, and revoked keys;
 - scope enforcement;
-- each size cap (32 MiB upload, 4 MiB prompt, 8 MiB other);
+- each size cap (4 MiB prompt, 8 MiB other);
 - per-key rate and concurrency throttling;
 - job budget;
 - cross-key read, delete, and output denial;

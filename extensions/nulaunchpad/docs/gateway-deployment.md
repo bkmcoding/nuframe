@@ -59,10 +59,9 @@ ComfyUI host, and do not add a consumer, tunnel, or relay path to `8188`.
    at creation.
 3. The workflow registry has typed `image.generate` inputs. Unknown template IDs
    and unknown fields are rejected.
-4. `/v1/control/*` serves the Panel; `/v1/jobs/*`, `/v1/uploads`, and `/v1/keys`
+4. `/v1/control/*` serves the Panel; `/v1/jobs/*` and `/v1/keys`
    serve clients and key management. Every raw ComfyUI route returns `404`.
-5. Uploads are capped at 32 MiB, prompt JSON at 4 MiB, and other requests at
-   8 MiB. Per-key rate and concurrency are enforced in the gateway.
+5. Prompt JSON is capped at 4 MiB, and other requests at 8 MiB. Per-key rate and concurrency are enforced in the gateway.
 6. Outputs are stored outside the ComfyUI tree and served only to the key that
    owns the job.
 7. Audit rows record key, job, action, result, and timestamp. They never record
@@ -157,7 +156,7 @@ rate, concurrency, and budget limits are active.
 - Port 8188 is not reachable from another host.
 - A key from one client cannot read another client's job output.
 - Expired and revoked keys get `401`.
-- Oversized uploads get `413`; over-rate requests get `429`.
+- Oversized request bodies get `413`; over-rate requests get `429`.
 - Panel load and unload still work through the control route.
 
 ## Health, logs, and external monitoring

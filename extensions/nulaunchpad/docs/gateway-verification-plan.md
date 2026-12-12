@@ -60,7 +60,7 @@ same day.
 3. Valid key with the wrong scope -> `403`.
 4. Valid `generate` key reaches a job; valid `control` key reaches the Panel
    control route only.
-5. Upload over 32 MiB -> `413`; prompt JSON over 4 MiB -> `413`; other body over
+5. Prompt JSON over 4 MiB -> `413`; other body over
    8 MiB -> `413`.
 6. Rate and concurrency limits -> `429` without starting a second job.
 7. A key cannot read or delete another key's job -> `404`.

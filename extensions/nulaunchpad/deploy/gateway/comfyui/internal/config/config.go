@@ -10,7 +10,6 @@ import (
 )
 
 const (
-	MaxUploadBytes  int64 = 32 << 20
 	MaxPromptBytes  int64 = 4 << 20
 	MaxRequestBytes int64 = 8 << 20
 	Version               = "2.0.0"

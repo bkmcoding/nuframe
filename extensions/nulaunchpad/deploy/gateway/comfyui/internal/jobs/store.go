@@ -174,10 +174,6 @@ func (s *Store) Succeed(ctx context.Context, id string, outputs []Output) error 
 	return err
 }
 
-func (s *Store) Get(ctx context.Context, id string) (Job, error) {
-	return s.scanJob(s.db.QueryRowContext(ctx, jobSelect+` WHERE id = ?`, id))
-}
-
 func (s *Store) GetForKey(ctx context.Context, id, keyID string) (Job, error) {
 	return s.scanJob(s.db.QueryRowContext(ctx, jobSelect+` WHERE id = ? AND key_id = ?`, id, keyID))
 }

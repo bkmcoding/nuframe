@@ -32,8 +32,8 @@ management. This ADR records the contract those implementations follow.
 Run a small Go service on the Mac at `127.0.0.1:8190`. It talks to ComfyUI at
 `127.0.0.1:8188`. A Cloudflare Tunnel publishes only the gateway as
 `comfy-api.bkmcoding.com`. ComfyUI stays on loopback and is never published.
-The gateway is close to the GPU, so it can enforce uploads, outputs, and rate
-limits without shipping files through a Worker.
+The gateway is close to the GPU, so it can enforce request sizes, outputs, and
+rate limits without shipping files through a Worker.
 
 A Cloudflare Worker with D1/KV/R2 remains a possible later edge layer. It must
 keep the same API and must not become a second raw ComfyUI proxy.
@@ -42,7 +42,7 @@ keep the same API and must not become a second raw ComfyUI proxy.
 
 - The client credential is a gateway-issued bearer key. A key has an owner, a
   scope, an expiry, a rate/budget limit, and a revoke time.
-- Scopes are `control`, `keys:manage`, `generate`, and `read`.
+- Scopes are `control`, `keys:manage`, and `generate`.
 - The Panel stores one control key per ComfyUI service. The key is encrypted at
   rest and is never returned to the browser after saving.
 - The gateway stores a hashed key registry: only a hash of each key, a key ID,
@@ -75,7 +75,6 @@ Only the gateway hostname resolves publicly. The public routes are:
 - `GET /v1/jobs/{id}`
 - `GET /v1/jobs/{id}/output`
 - `DELETE /v1/jobs/{id}`
-- `POST /v1/uploads`
 - `POST /v1/keys`
 - `GET /v1/keys`
 - `DELETE /v1/keys/{id}`
@@ -83,8 +82,8 @@ Only the gateway hostname resolves publicly. The public routes are:
 
 The only tracked tunnel ingress is `comfy-api.bkmcoding.com` to
 `http://127.0.0.1:8190`. No tracked relay or tunnel config forwards to `8188`.
-No public port 8188 is open. The gateway caps uploads at 32 MiB, prompt JSON at
-4 MiB, and other requests at 8 MiB. It applies per-key concurrency, rate, and
+No public port 8188 is open. The gateway caps prompt JSON at 4 MiB and other
+requests at 8 MiB. It applies per-key concurrency, rate, and
 budget limits. It never follows redirects.
 
 ### Output retention and tenancy
@@ -116,9 +115,8 @@ recorded. Audit writes must not turn a completed job into an error.
   prompt, negative, dimensions, steps, cfg, seed, and batch fields. Unknown
   templates or fields are rejected before ComfyUI sees a graph.
 - Control routes cover status, preflight, load, unload, and control job lookup.
-  Job routes create, poll, delete, upload, and fetch owned outputs.
-- Uploads are capped at 32 MiB, prompt JSON at 4 MiB, and other requests at 8
-  MiB. Per-key rate, concurrency, and budget are enforced server-side.
+  Job routes create, poll, delete, and fetch owned outputs.
+- Prompt JSON is capped at 4 MiB and other requests at 8 MiB. Per-key rate, concurrency, and budget are enforced server-side.
 - Outputs are stored outside the ComfyUI tree. A key that does not own a job gets
   `404` for its state, deletion, and output.
 - No raw `/prompt`, `/upload`, `/history`, `/view`, `/free`, WebSocket, or

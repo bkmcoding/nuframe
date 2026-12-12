@@ -18,9 +18,7 @@ test('the ComfyUI gateway ADR records the approved decisions', async () => {
     'control',
     'keys:manage',
     'generate',
-    'read',
     'POST /v1/control/preflight',
-    'POST /v1/uploads',
     'POST /v1/keys',
     'DELETE /v1/keys/{id}',
     'No raw `/prompt`',
@@ -46,7 +44,7 @@ test('the tracked gateway directory has a no-secret tunnel example', async () =>
   const tunnel = await read('deploy/gateway/comfyui/cloudflared.example.yml');
 
   assert.match(readme, /POST \/v1\/jobs/);
-  assert.match(readme, /32 MiB/);
+  assert.match(readme, /4 MiB/);
   assert.match(readme, /go test \.\/.../);
   assert.match(tunnel, /service: http:\/\/127\.0\.0\.1:8190/);
   assert.doesNotMatch(tunnel, /8188/);

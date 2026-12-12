@@ -17,7 +17,8 @@ class GatewayContractTest(unittest.TestCase):
         self.assertIn("never published", readme)
         self.assertIn("Manager", readme)
         self.assertIn("No route for `/prompt`", readme)
-        self.assertIn("32 MiB", readme)
+        self.assertNotIn("/v1/uploads", readme)
+        self.assertIn("4 MiB", readme)
 
     def test_readme_documents_the_real_key_and_job_api(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
@@ -28,7 +29,6 @@ class GatewayContractTest(unittest.TestCase):
             "/v1/control/unload",
             "/v1/jobs",
             "/v1/jobs/{id}/output",
-            "/v1/uploads",
             "/v1/keys",
         ]:
             self.assertIn(route, readme)

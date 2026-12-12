@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -399,31 +398,6 @@ func TestBodyLimits(t *testing.T) {
 		t.Fatalf("4 MiB cap = %d", record.Code)
 	}
 
-	largeUpload := httptest.NewRequest(http.MethodPost, "/v1/uploads", nil)
-	largeUpload.Header.Set("Authorization", "Bearer "+generate)
-	largeUpload.ContentLength = config.MaxUploadBytes + 1
-	record = httptest.NewRecorder()
-	env.handler.ServeHTTP(record, largeUpload)
-	if record.Code != http.StatusRequestEntityTooLarge {
-		t.Fatalf("32 MiB cap = %d", record.Code)
-	}
-
-	var multipartBody bytes.Buffer
-	writer := multipart.NewWriter(&multipartBody)
-	part, err := writer.CreateFormFile("image", "tiny.png")
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = part.Write(testPNG)
-	_ = writer.Close()
-	upload := httptest.NewRequest(http.MethodPost, "/v1/uploads", &multipartBody)
-	upload.Header.Set("Authorization", "Bearer "+generate)
-	upload.Header.Set("Content-Type", writer.FormDataContentType())
-	record = httptest.NewRecorder()
-	env.handler.ServeHTTP(record, upload)
-	if record.Code != http.StatusCreated {
-		t.Fatalf("valid upload = %d %s", record.Code, record.Body.String())
-	}
 }
 
 func TestRateAndConcurrencyAndBudget(t *testing.T) {
@@ -461,7 +435,7 @@ func TestRawRoutesAreAbsent(t *testing.T) {
 	_, control := env.createKey(t, []string{"control"}, 100, 1, 10)
 	_, generate := env.createKey(t, []string{"generate"}, 100, 1, 10)
 
-	for _, path := range []string{"/prompt", "/upload", "/history/x", "/view", "/free", "/manager", "/v1/prompt", "/v1/upload"} {
+	for _, path := range []string{"/prompt", "/upload", "/history/x", "/view", "/free", "/manager", "/v1/prompt", "/v1/upload", "/v1/uploads"} {
 		for _, method := range []string{http.MethodGet, http.MethodPost} {
 			if response := env.request(method, path, generate, []byte("{}")); response.Code != http.StatusNotFound {
 				t.Fatalf("%s %s = %d", method, path, response.Code)
@@ -500,6 +474,13 @@ func TestTemplateValidation(t *testing.T) {
 func TestKeyManagement(t *testing.T) {
 	env := newTestEnv(t, false)
 	_, manager := env.createKey(t, []string{"control", "keys:manage"}, 100, 1, 10)
+
+	for _, scopes := range []string{`["control"]`, `["keys:manage"]`} {
+		body := []byte(`{"name":"escalated","scopes":` + scopes + `}`)
+		if response := env.request(http.MethodPost, "/v1/keys", manager, body); response.Code != http.StatusUnprocessableEntity {
+			t.Fatalf("scope escalation %s = %d %s", scopes, response.Code, response.Body.String())
+		}
+	}
 
 	create := env.request(http.MethodPost, "/v1/keys", manager, []byte(`{"name":"client","scopes":["generate"],"expires_in_days":2,"rate_limit":10,"concurrency":1,"job_budget":5}`))
 	if create.Code != http.StatusCreated {

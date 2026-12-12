@@ -79,7 +79,6 @@ func New(options Options) (*Server, error) {
 	s.mux.HandleFunc("GET /v1/jobs/{id}/output", s.authorized("generate", config.MaxRequestBytes, s.getJobOutput))
 	s.mux.HandleFunc("DELETE /v1/jobs/{id}", s.authorized("generate", config.MaxRequestBytes, s.deleteJob))
 
-	s.mux.HandleFunc("POST /v1/uploads", s.authorized("generate", config.MaxUploadBytes, s.upload))
 	s.mux.HandleFunc("POST /v1/keys", s.authorized("keys:manage", config.MaxRequestBytes, s.createKey))
 	s.mux.HandleFunc("GET /v1/keys", s.authorized("keys:manage", config.MaxRequestBytes, s.listKeys))
 	s.mux.HandleFunc("DELETE /v1/keys/{id}", s.authorized("keys:manage", config.MaxRequestBytes, s.revokeKey))
@@ -424,13 +423,12 @@ func (s *Server) controlLoad(w http.ResponseWriter, r *http.Request, key keys.Ke
 		writeReadError(w, err)
 		return
 	}
-	missing, status, code, message := s.preflight(r.Context(), request.Preset, request.Checkpoint)
+	_, status, code, message := s.preflight(r.Context(), request.Preset, request.Checkpoint)
 	if status != http.StatusOK {
 		s.audit(r.Context(), key.ID, "control.load", "", "denied", code)
 		writeError(w, status, code, message)
 		return
 	}
-	_ = missing
 	running, pending, queueErr := s.queue(r.Context())
 	if queueErr != "" {
 		s.audit(r.Context(), key.ID, "control.load", "", "failed", "queue_unreadable")
@@ -562,6 +560,10 @@ func (s *Server) createJob(w http.ResponseWriter, r *http.Request, key keys.Key)
 		return
 	}
 	job, err := s.jobs.Create(r.Context(), key.ID, template.ID)
+	if errors.Is(err, jobs.ErrKey) {
+		writeError(w, http.StatusUnauthorized, "unauthorized", "A valid gateway bearer key is required.")
+		return
+	}
 	if errors.Is(err, jobs.ErrConcurrency) {
 		writeError(w, http.StatusTooManyRequests, "concurrency_limited", "This key already has its maximum active jobs.")
 		return
@@ -781,55 +783,6 @@ func (s *Server) deleteJob(w http.ResponseWriter, r *http.Request, key keys.Key)
 	w.WriteHeader(http.StatusNoContent)
 }
 
-func (s *Server) upload(w http.ResponseWriter, r *http.Request, key keys.Key) {
-	if !strings.HasPrefix(r.Header.Get("Content-Type"), "multipart/form-data") {
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Upload with multipart/form-data.")
-		return
-	}
-	if err := r.ParseMultipartForm(config.MaxUploadBytes); err != nil {
-		var tooLarge *http.MaxBytesError
-		if errors.As(err, &tooLarge) {
-			writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "The upload is larger than 32 MiB.")
-			return
-		}
-		writeError(w, http.StatusBadRequest, "invalid_request", "The upload could not be read.")
-		return
-	}
-	file, _, err := r.FormFile("image")
-	if err != nil {
-		writeError(w, http.StatusBadRequest, "invalid_request", "The image field is required.")
-		return
-	}
-	defer file.Close()
-	body, err := io.ReadAll(io.LimitReader(file, config.MaxUploadBytes+1))
-	if err != nil || int64(len(body)) > config.MaxUploadBytes {
-		writeError(w, http.StatusRequestEntityTooLarge, "body_too_large", "The upload is larger than 32 MiB.")
-		return
-	}
-	contentType := http.DetectContentType(body)
-	switch contentType {
-	case "image/png", "image/jpeg", "image/gif", "image/webp":
-	default:
-		writeError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Only PNG, JPEG, GIF, and WebP images are accepted.")
-		return
-	}
-	id := randomID(16)
-	dir := filepath.Join(s.cfg.OutputDir, "uploads", key.ID)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "The upload could not be stored.")
-		return
-	}
-	if err := os.WriteFile(filepath.Join(dir, id), body, 0o600); err != nil {
-		writeError(w, http.StatusInternalServerError, "internal_error", "The upload could not be stored.")
-		return
-	}
-	s.audit(r.Context(), key.ID, "upload.create", "", "accepted", contentType)
-
-	writeJSON(w, http.StatusCreated, map[string]any{
-		"upload_id": id, "bytes": len(body), "content_type": contentType,
-	})
-}
-
 type createKeyRequest struct {
 	Name          string   `json:"name"`
 	Scopes        []string `json:"scopes"`
@@ -844,6 +797,12 @@ func (s *Server) createKey(w http.ResponseWriter, r *http.Request, actor keys.Ke
 	if err := readJSON(w, r, &request); err != nil {
 		writeReadError(w, err)
 		return
+	}
+	for _, scope := range request.Scopes {
+		if scope != "generate" {
+			writeError(w, http.StatusUnprocessableEntity, "invalid_key", "The HTTP API creates generate keys only. Use the gateway CLI for control keys.")
+			return
+		}
 	}
 	if request.ExpiresInDays == 0 {
 		request.ExpiresInDays = 30
@@ -1024,16 +983,4 @@ func executionError(status map[string]any) string {
 	}
 
 	return "ComfyUI could not finish the job."
-}
-
-func randomID(bytes int) string {
-	var result [16]byte
-	if bytes > 16 {
-		bytes = 16
-	}
-	if _, err := cryptoRandRead(result[:bytes]); err != nil {
-		return strconv.FormatInt(time.Now().UnixNano(), 16)
-	}
-
-	return fmt.Sprintf("%x", result[:bytes])
 }
