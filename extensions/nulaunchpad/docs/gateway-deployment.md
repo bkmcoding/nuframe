@@ -7,7 +7,10 @@ IP, then blocks for 10 seconds; the gateway's own limits are active. The host
 agent exposes a health-only `comfyui` service. The Panel maps a `ComfyUI`
 service to `https://comfy-api.bkmcoding.com` with a gateway bearer control key;
 its health, status, and load controls are verified. Do not publish port 8188 or
-expose ComfyUI-Manager.
+expose ComfyUI-Manager. A second host, `comfy-bot.bkmcoding.com`, is an
+Access-gated exception for the Discord bot's `/bkmagine` command. It does not
+reach 8188 directly; Caddy on 18082 allows only the bot's routes. See
+[Bot access for `/bkmagine`](#bot-access-for-bkmagine).
 
 See [the ADR](comfyui-gateway-adr.md) for the architecture and
 [the verification plan](gateway-verification-plan.md) for the exit gates.
@@ -27,14 +30,29 @@ comfy-api.bkmcoding.com  (Cloudflare Tunnel)
 127.0.0.1:8188  (ComfyUI, loopback only)
 ```
 
-- Only the gateway hostname resolves publicly.
-- The tunnel ingress points at `http://127.0.0.1:8190`; it never points at
-  `8188`.
+```text
+bot (/bkmagine)
+  |  HTTPS + Cloudflare Access service token
+  v
+comfy-bot.bkmcoding.com  (same tunnel)
+  |
+  v
+127.0.0.1:18082  (Caddy allowlist)
+  |
+  v
+127.0.0.1:8188  (ComfyUI, loopback only)
+```
+
+- The gateway and bot hostnames resolve. The bot host needs a service token and
+  allows only the routes `/bkmagine` uses.
+- The gateway ingress points at `http://127.0.0.1:8190`. The bot ingress points
+  at 18082 (Caddy). The tunnel never points at `8188`.
 - ComfyUI starts with `--listen 127.0.0.1`. No published container port, no
   router port forward, no LAN bind.
 - ComfyUI-Manager is disabled or absent on the public path. It must not be
   reachable through the gateway.
 - Cloudflare Access may protect the admin/human path. It is not the client key.
+  For the bot host, Access is the client gate.
 
 ## Phase 1 prerequisites (done in this tree)
 
@@ -49,7 +67,8 @@ comfy-api.bkmcoding.com  (Cloudflare Tunnel)
 
 The Panel can use gateway mode or a direct private origin. A direct origin is a
 local admin control path only. Do not point a direct origin at a public raw
-ComfyUI host, and do not add a consumer, tunnel, or relay path to `8188`.
+ComfyUI host. The bot host is not a general client path: Access and the Caddy
+allowlist gate it.
 
 ## Phase 2 gateway implementation (in this tree)
 
@@ -109,9 +128,11 @@ rate, concurrency, and budget limits are active.
 
 1. Create the Cloudflare Tunnel and DNS record for `comfy-api.bkmcoding.com`.
    Keep the tunnel token out of git and use the host's secret store.
-2. Set ingress to `http://127.0.0.1:8190`. Do not add a second ingress for
-   `8188`. The tracked `cloudflared.example.yml` is the only tunnel config;
-   `relay.md` is policy only and names no relay target for ComfyUI.
+2. Set the gateway ingress to `http://127.0.0.1:8190`. Do not point any
+   ingress at `8188`. The bot host is the one other ingress: it targets Caddy
+   on `18082` and is documented below. The tracked `cloudflared.example.yml` is
+   the only tunnel config; `relay.md` is policy only and names no relay target
+   for ComfyUI.
 3. Enforce TLS, WAF, and rate rules at the edge. The gateway also enforces its
    own key limits; the edge is not the only control. TLS, the edge rate rule,
    and the gateway limits are active.
@@ -121,13 +142,65 @@ rate, concurrency, and budget limits are active.
    canary client. Keep the previous gateway build available for rollback.
 6. Test rollback before adding more clients.
 
+## Bot access for `/bkmagine`
+
+The Discord bot `tibblesbotbig` calls raw ComfyUI routes for `/bkmagine`. The
+gateway serves only `/v1/*`, so the bot uses a separate host. The tracked files
+are in `deploy/gateway/comfyui/bot-access/`; its README has the full steps.
+
+```text
+comfy-bot.bkmcoding.com
+  |  Cloudflare Access service token only
+  v
+nulaunchpad-comfyui tunnel
+  |
+  v
+127.0.0.1:18082  (Caddy allowlist)
+  |
+  v
+127.0.0.1:8188  (ComfyUI)
+```
+
+- Host: `comfy-bot.bkmcoding.com` in the same tunnel as the gateway. The
+  ingress points at Caddy on 18082, never at 8188.
+- Access app: `NuLaunchpad ComfyUI bot`, with a `non_identity` policy for one
+  service token. No other identity or token enters.
+- Caddy: binds `127.0.0.1` and allows `/queue`, `/system_stats`,
+  `/object_info/*`, `/upload/image`, `/prompt`, `/history/*`, `/view`, and
+  `/free`. All other routes return `404`, including `/manager` and `/ws`.
+- The bot sends `CF-Access-Client-Id` and `CF-Access-Client-Secret` on every
+  request.
+
+This path exposes raw ComfyUI to the bot. The service token is the gate, and the
+allowlist limits the surface. Do not remove Access, add an identity policy, or
+point the tunnel at 8188.
+
+Install or rebuild:
+
+1. `cd deploy/gateway/comfyui/bot-access && ./install.sh`. It adds the Caddy
+   site and the tunnel ingress when missing, then reloads both.
+2. Create the token with `CF_API_TOKEN=... CF_ACCOUNT_ID=... ./access-token.sh
+   create`, or with the Zero Trust dashboard. The script prints the client id
+   and secret once.
+3. Set `COMFYUI_URL=https://comfy-bot.bkmcoding.com`,
+   `COMFYUI_CF_ACCESS_CLIENT_ID`, and `COMFYUI_CF_ACCESS_CLIENT_SECRET` in the
+   bot's untracked `.env`.
+4. Restart the bot and run `/bkmagine` with an image.
+
+Keep the allowlist in step with `tibblesbotbig/src/comfy.js`. If the bot adds a
+route, add it to `bot-access/Caddyfile.site` and reload Caddy.
+
 ## Key and credential rotation
 
 - Panel control key: create a replacement in the gateway, save it on the
   ComfyUI service, verify status/load, then revoke the old key.
 - Client key: create a replacement, hand it to the client, confirm a job, then
   revoke the old key. Keys expire, so the replacement should overlap.
-- Access service token and Caddy Basic credential: rotate on the service form.
+- Bot Access service token: run `access-token.sh rotate`, update the bot
+  `.env`, restart, test `/bkmagine`, then `access-token.sh revoke <old-id>`.
+  The live app is `NuLaunchpad ComfyUI bot` and the token is
+  `tibblesbot-comfy`.
+- Caddy Basic credential: rotate on the service form.
   If the origin changes, confirm the change explicitly. The old secret is
   replaced in place and is never returned.
 - If a key is leaked, revoke it first, then inspect audit rows for its key ID.
@@ -144,12 +217,19 @@ rate, concurrency, and budget limits are active.
    plists, and both scripts. Its `RESTORE.md` has the restore steps.
 4. If the gateway cannot be trusted, remove the public DNS record and tunnel
    ingress. ComfyUI stays loopback-only; do not fall back to a public 8188.
-5. Revoke keys created during the failed deployment. Confirm the audit trail.
+5. For the bot host, delete the Access app and token, then remove the `:18082`
+   site and the tunnel ingress. `/bkmagine` falls back to its `COMFYUI_URL`
+   default; do not point it at a public raw origin.
+6. Revoke keys created during the failed deployment. Confirm the audit trail.
 
 ## Operational checks
 
-- `comfy-api.bkmcoding.com` resolves; `comfy.bkmcoding.com`,
-  `comfyui.bkmcoding.com`, and `image.bkmcoding.com` do not.
+- `comfy-api.bkmcoding.com` and `comfy-bot.bkmcoding.com` resolve;
+  `comfy.bkmcoding.com`, `comfyui.bkmcoding.com`, and
+  `image.bkmcoding.com` do not.
+- `comfy-bot.bkmcoding.com` returns `403` without an Access token. With the bot
+  token, `/system_stats`, `/queue`, and `/object_info/*` return `200`;
+  `/manager` and `/ws` return `404`.
 - Every route except `GET /health` needs a key; `GET /health` returns `200`.
 - A raw `/prompt`, `/upload`, `/history`, `/view`, or `/free` route gets `404`.
 - `/manager` gets `404`.

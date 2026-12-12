@@ -1,0 +1,15 @@
+# Bot-only ComfyUI route for /bkmagine. Append this site to the Caddyfile that
+# runs on 127.0.0.1:18082. install.sh does that.
+#
+# Cloudflare Access gates the hostname. This allowlist is the second gate: only
+# the routes the bot calls reach ComfyUI. /manager, /ws, /settings, and every
+# other route return 404. Keep the list in step with tibblesbotbig/src/comfy.js.
+:18082 {
+	bind 127.0.0.1
+
+	@bot path /queue /system_stats /object_info/* /upload/image /prompt /history/* /view /free
+	handle @bot {
+		reverse_proxy 127.0.0.1:8188
+	}
+	respond 404
+}

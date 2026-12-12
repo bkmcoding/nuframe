@@ -48,7 +48,8 @@ keep the same API and must not become a second raw ComfyUI proxy.
 - The gateway stores a hashed key registry: only a hash of each key, a key ID,
   and non-secret metadata.
 - Cloudflare Access remains optional for human/admin access. It is not the
-  client API credential.
+  client API credential. The bot host uses one Access service token; it is a
+  separate path for `/bkmagine`, not this client API.
 - Per-service Access and Caddy Basic credentials are used only by the Panel to
   reach the origin. They are not handed to clients.
 
@@ -64,7 +65,9 @@ only progress transport in this phase; no WebSocket route is registered.
 
 ### Public surface
 
-Only the gateway hostname resolves publicly. The public routes are:
+The gateway hostname resolves publicly. A second, Access-gated host,
+`comfy-bot.bkmcoding.com`, serves the bot's `/bkmagine` path. It is not general
+client access. The gateway's public routes are:
 
 - `GET /v1/control/status`
 - `POST /v1/control/preflight`
@@ -80,11 +83,14 @@ Only the gateway hostname resolves publicly. The public routes are:
 - `DELETE /v1/keys/{id}`
 - `GET /health` (public, no key)
 
-The only tracked tunnel ingress is `comfy-api.bkmcoding.com` to
-`http://127.0.0.1:8190`. No tracked relay or tunnel config forwards to `8188`.
+The tracked tunnel example has two ingresses: `comfy-api.bkmcoding.com` to
+`http://127.0.0.1:8190`, and `comfy-bot.bkmcoding.com` to Caddy on
+`http://127.0.0.1:18082`. The bot host is a deliberate exception for
+`/bkmagine`; Access and the Caddy allowlist gate it. Neither ingress targets
+`8188`, and no tracked relay config names a raw ComfyUI target.
 No public port 8188 is open. The gateway caps prompt JSON at 4 MiB and other
-requests at 8 MiB. It applies per-key concurrency, rate, and
-budget limits. It never follows redirects.
+requests at 8 MiB. It applies per-key concurrency, rate, and budget limits. It
+never follows redirects.
 
 ### Output retention and tenancy
 
@@ -156,7 +162,9 @@ recorded. Audit writes must not turn a completed job into an error.
 - A private local setup still works, but only after an explicit per-service
   opt-in.
 - Remote clients use a gateway client key and approved templates, not a raw
-  public ComfyUI origin or port 8188.
+  public ComfyUI origin or port 8188. The Discord bot is the exception: it uses
+  the Access-gated bot host for `/bkmagine`, with only the bot's raw routes
+  allowed.
 - Gateway mode replaces the Cloudflare Access key UI with gateway key
   management. The Cloudflare Access section remains only for a service that
   explicitly uses direct `cloudflare_access_caddy_basic` mode.

@@ -5,11 +5,31 @@ ROOT = Path(__file__).resolve().parent
 
 
 class GatewayContractTest(unittest.TestCase):
-    def test_tunnel_points_only_at_the_gateway(self):
+    def test_tunnel_routes_the_gateway_and_the_bot_host(self):
         config = (ROOT / "cloudflared.example.yml").read_text(encoding="utf-8")
-        self.assertIn("service: http://127.0.0.1:8190", config)
-        self.assertNotIn("8188", config)
         self.assertIn("hostname: comfy-api.bkmcoding.com", config)
+        self.assertIn("service: http://127.0.0.1:8190", config)
+        self.assertIn("hostname: comfy-bot.bkmcoding.com", config)
+        self.assertIn("service: http://127.0.0.1:18082", config)
+        self.assertNotIn("8188", config)
+
+    def test_bot_allowlist_is_narrow(self):
+        caddy = (ROOT / "bot-access" / "Caddyfile.site").read_text(encoding="utf-8")
+        self.assertIn("bind 127.0.0.1", caddy)
+        self.assertIn("respond 404", caddy)
+        matcher = next(
+            line for line in caddy.splitlines() if line.strip().startswith("@bot path")
+        )
+        self.assertIn("/object_info/*", matcher)
+        self.assertNotIn("/manager", matcher)
+        self.assertNotIn("/ws", matcher)
+
+    def test_bot_access_docs_cover_the_raw_surface_and_rotation(self):
+        readme = (ROOT / "bot-access" / "README.md").read_text(encoding="utf-8")
+        self.assertIn("raw ComfyUI", readme)
+        self.assertIn("rotate", readme)
+        self.assertIn("revoke", readme)
+        self.assertIn("comfy-bot.bkmcoding.com", readme)
 
     def test_readme_keeps_comfyui_private(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")

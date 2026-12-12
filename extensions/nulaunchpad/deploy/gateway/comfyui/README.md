@@ -1,6 +1,6 @@
 # ComfyUI gateway
 
-This directory contains the tracked Go gateway for ComfyUI. It is the only
+This directory contains the tracked Go gateway for ComfyUI. It is the general
 public path to ComfyUI: it accepts gateway-issued bearer keys, builds approved
 workflow graphs on the server, owns job outputs, and exposes no raw ComfyUI
 routes.
@@ -26,9 +26,19 @@ comfy-api.bkmcoding.com  (Cloudflare Tunnel)
 127.0.0.1:8188  (ComfyUI, loopback only)
 ```
 
-The tunnel example points only at `127.0.0.1:8190`. ComfyUI is never a tunnel
-ingress, port 8188 is never published, and ComfyUI-Manager is not reachable
-through the gateway.
+The gateway ingress points at `127.0.0.1:8190`. The bot ingress points at Caddy
+on `127.0.0.1:18082`, never at `8188`. ComfyUI is never a direct tunnel ingress,
+port 8188 is never published, and ComfyUI-Manager is not reachable through the
+gateway.
+
+## Bot path
+
+The Discord bot `tibblesbotbig` calls raw ComfyUI routes for `/bkmagine`, so it
+does not use this gateway. `comfy-bot.bkmcoding.com` is a separate, Access-gated
+host that reaches Caddy on `127.0.0.1:18082`; Caddy allows only the bot's routes
+and forwards to `127.0.0.1:8188`. See
+[bot-access/README.md](bot-access/README.md). The gateway's own raw routes stay
+`404`.
 
 ## Layout
 

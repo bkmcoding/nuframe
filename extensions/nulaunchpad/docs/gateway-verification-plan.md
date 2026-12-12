@@ -102,14 +102,19 @@ Phase 4.
 
 Verified on 2026-12-11 unless marked pending.
 
-- DNS: only `comfy-api.bkmcoding.com` resolves; no `comfy`, `comfyui`, `image`,
-  or `8188` public path.
+- DNS: `comfy-api.bkmcoding.com` and the Access-gated
+  `comfy-bot.bkmcoding.com` resolve; no `comfy`, `comfyui`, `image`, or public
+  `8188` path.
+- The bot host returns `403` without an Access token. With the bot service
+  token, `/system_stats` and `/queue` return `200`; `/manager` and `/ws` return
+  `404`.
 - TLS only. An HTTP request gets no 2xx and no credential-bearing redirect.
 - Cloudflare WAF and rate rules do not bypass gateway auth. The edge rate rule
   blocks one IP after 200 requests in 10 seconds for 10 seconds; the gateway
   rate, concurrency, and budget limits are active.
-- The tunnel ingress points only at `127.0.0.1:8190`. The tracked tunnel config
-  has no `8188` ingress, and no tracked relay config names a raw ComfyUI target.
+- The gateway ingress points only at `127.0.0.1:8190`. The bot ingress points
+  at Caddy on `18082`, never at `8188`. No tracked relay config names a raw
+  ComfyUI target.
 - ComfyUI listens only on `127.0.0.1:8188`; a second host cannot connect.
 - Manager is absent or `404`.
 - A canary client creates a job, reads its own output, and cannot read another
@@ -126,6 +131,10 @@ reached the gateway as `401`, and 385 were blocked. Normal `401` and control
 `200` returned after the 10-second block. The gateway limits were checked live:
 a 2/minute key returned `429` on the third call, a 1-concurrency key returned
 `429` on a second job, and a 1-job budget key returned `429` on the next job.
+
+Bot host evidence (2026-12-12): `comfy-bot.bkmcoding.com` returned `403` without
+credentials and `200` for `/system_stats` and `/queue` with the Access service
+token. `/manager` and `/ws` returned `404`; the gateway `/health` stayed `200`.
 
 Panel mapping evidence (2026-12-11): the host agent advertises `comfyui` with only
 `health`. The Panel maps a `ComfyUI` service to

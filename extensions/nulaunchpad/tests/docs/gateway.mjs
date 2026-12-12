@@ -73,7 +73,8 @@ test('the root README describes the implemented gateway and no raw ingress', asy
   assert.doesNotMatch(readme, /planned ComfyUI origin gateway/i);
   assert.doesNotMatch(readme, /gateway is not deployed yet/i);
   assert.match(readme, /No tracked relay or tunnel forwards to `8188`/);
-  assert.match(readme, /sends only `comfy-api\.bkmcoding\.com`/);
+  assert.match(readme, /comfy-api\.bkmcoding\.com` to `http:\/\/127\.0\.0\.1:8190`/);
+  assert.match(readme, /comfy-bot\.bkmcoding\.com` to Caddy on `18082`/);
   assert.match(readme, /gateway client-key/);
 });
 
